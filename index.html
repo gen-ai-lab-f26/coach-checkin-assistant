@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coach Check-in Assistant</title>
+<style>
+  :root { --ink:#1d1d1b; --muted:#6b6b66; --line:#e4e2dc; --bg:#faf9f6; --accent:#2f5d50; --warn:#b4491f; --warnbg:#fdf0ea; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:18px 28px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:14px; }
+  header h1 { font-size:18px; margin:0; }
+  header span { color:var(--muted); font-size:13px; }
+  main { padding:24px 28px; max-width:1200px; margin:0 auto; }
+  .step { font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:0 0 8px; }
+  textarea { width:100%; border:1px solid var(--line); border-radius:8px; padding:10px; font:inherit; background:#fff; resize:vertical; }
+  #transcript { min-height:220px; font-family: ui-monospace, Menlo, monospace; font-size:13px; }
+  .row { display:flex; gap:10px; align-items:center; margin:10px 0 0; flex-wrap:wrap; }
+  button { font:inherit; border:1px solid var(--accent); background:var(--accent); color:#fff; padding:8px 16px; border-radius:8px; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  select { font:inherit; padding:7px; border-radius:8px; border:1px solid var(--line); }
+  .meta { color:var(--muted); font-size:13px; }
+  .cols { display:grid; grid-template-columns: 1.3fr 1fr; gap:24px; margin-top:28px; }
+  @media (max-width:850px){ .cols{ grid-template-columns:1fr; } }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .card h2 { font-size:15px; margin:0 0 4px; }
+  .card .who { font-size:12px; color:var(--muted); margin-bottom:12px; }
+  h3 { font-size:13px; margin:14px 0 6px; }
+  .item { display:flex; gap:8px; align-items:flex-start; margin:6px 0; }
+  .item textarea { min-height:38px; padding:6px 8px; }
+  .item .x { border:none; background:none; color:var(--muted); padding:4px 6px; font-size:16px; }
+  .flag { background:var(--warnbg); border-left:3px solid var(--warn); padding:6px 10px; font-size:13px; color:var(--warn); margin:2px 0 6px 0; border-radius:4px; }
+  .flag label { color:var(--ink); display:block; margin-top:4px; }
+  .quote { font-size:12px; color:var(--muted); font-style:italic; margin:-2px 0 6px 2px; }
+  .add { font-size:13px; color:var(--accent); background:none; border:none; padding:2px 0; }
+  .banner { padding:10px 14px; border-radius:8px; margin-top:16px; font-size:14px; }
+  .banner.bad { background:var(--warnbg); color:var(--warn); }
+  .banner.ok { background:#eaf3ef; color:var(--accent); }
+  #final { min-height:200px; margin-top:10px; }
+  .hidden { display:none; }
+  .private { background:#f4f2ec; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Coach Check-in Assistant</h1>
+  <span>Draft the recap. Check it. You approve. Nothing is sent automatically.</span>
+</header>
+<main>
+  <p class="step">1 · Paste the call transcript</p>
+  <textarea id="transcript" placeholder="Paste the full transcript of the coaching call here…"></textarea>
+  <div class="row">
+    <select id="tier"></select>
+    <button id="go">Draft recap + checklist</button>
+    <button class="ghost" id="sample">Load sample transcript</button>
+    <span class="meta" id="status"></span>
+  </div>
+
+  <div id="out" class="hidden">
+    <div id="banner"></div>
+    <div class="cols">
+      <div class="card">
+        <h2>Client recap</h2>
+        <div class="who">The client will see this. Edit anything that doesn't sound like you.</div>
+        <div id="recap"></div>
+      </div>
+      <div class="card private">
+        <h2>Your follow-up checklist</h2>
+        <div class="who">Only you see this.</div>
+        <div id="checklist"></div>
+        <div id="private"></div>
+      </div>
+    </div>
+
+    <p class="step" style="margin-top:28px">2 · Approve</p>
+    <div class="row">
+      <button id="approve">Approve recap</button>
+      <span class="meta" id="approveNote"></span>
+    </div>
+    <div id="finalBox" class="hidden">
+      <textarea id="final"></textarea>
+      <div class="row">
+        <button id="copy">Copy to clipboard</button>
+        <span class="meta">Paste it into your own email or text. This app never sends anything.</span>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+let state = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+fetch("/api/models").then(r => r.json()).then(m => {
+  $("tier").innerHTML = Object.entries(m).map(([k, v]) => `<option value="${k}">${k} · ${esc(v)}</option>`).join("");
+});
+
+$("sample").onclick = async () => {
+  const r = await fetch("/sample"); $("transcript").value = await r.text();
+};
+
+$("go").onclick = async () => {
+  $("go").disabled = true; $("status").textContent = "Drafting…";
+  try {
+    const r = await fetch("/api/draft", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({transcript: $("transcript").value, tier: $("tier").value})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    state = j.data;
+    const cost = j.cost == null ? "cost n/a" : `$${Number(j.cost).toFixed(5)}`;
+    $("status").textContent = `${j.model} · ${cost} · ${j.seconds}s`;
+    render();
+  } catch (e) { $("status").textContent = "Error: " + e.message; }
+  $("go").disabled = false;
+};
+
+function listBlock(title, arr, key, path) {
+  // arr of strings, or of {text|task, quote, flags}
+  let h = `<h3>${title}</h3>`;
+  arr.forEach((it, i) => {
+    const obj = typeof it === "object";
+    const val = obj ? it[key] : it;
+    h += `<div class="item"><textarea data-path="${path}" data-i="${i}" data-key="${obj ? key : ""}">${esc(val)}</textarea>
+          <button class="x" title="Remove" data-del="${path}" data-i="${i}">×</button></div>`;
+    if (obj && it.quote) h += `<div class="quote">“${esc(it.quote)}”</div>`;
+    if (obj && it.flags && it.flags.length) {
+      h += `<div class="flag">${it.flags.map(esc).join("<br>")}
+            <label><input type="checkbox" data-ack="${path}" data-i="${i}" ${it.ack ? "checked" : ""}> I checked this — it's right</label></div>`;
+    }
+  });
+  h += `<button class="add" data-add="${path}">+ add</button>`;
+  return h;
+}
+
+function get(path) { return path.split(".").reduce((o, k) => o[k], state); }
+
+function render() {
+  $("out").classList.remove("hidden");
+  $("finalBox").classList.add("hidden");
+  const r = state.recap;
+  $("recap").innerHTML = listBlock("Wins", r.wins, null, "recap.wins")
+    + listBlock("Challenges", r.challenges, null, "recap.challenges")
+    + listBlock("Next steps", r.next_steps, "text", "recap.next_steps");
+  $("checklist").innerHTML = listBlock("Follow-ups", state.coach_checklist, "task", "coach_checklist");
+  const notes = state.private_notes_for_coach || [];
+  $("private").innerHTML = notes.length ? `<h3>Private notes (not in the recap)</h3>` + notes.map(n => `<div class="quote">${esc(n)}</div>`).join("") : "";
+  bind(); updateBanner();
+}
+
+function bind() {
+  document.querySelectorAll("textarea[data-path]").forEach(t => t.oninput = () => {
+    const arr = get(t.dataset.path), i = +t.dataset.i;
+    if (t.dataset.key) arr[i][t.dataset.key] = t.value; else arr[i] = t.value;
+  });
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { get(b.dataset.del).splice(+b.dataset.i, 1); render(); });
+  document.querySelectorAll("[data-ack]").forEach(c => c.onchange = () => { get(c.dataset.ack)[+c.dataset.i].ack = c.checked; updateBanner(); });
+  document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
+    const p = b.dataset.add, arr = get(p);
+    arr.push(p === "recap.next_steps" ? {text:"", quote:"", flags:[], ack:true} : p === "coach_checklist" ? {task:"", quote:"", flags:[], ack:true} : "");
+    render();
+  });
+}
+
+function unresolved() {
+  const items = [...state.recap.next_steps, ...state.coach_checklist];
+  return items.filter(it => it.flags && it.flags.length && !it.ack).length;
+}
+
+function updateBanner() {
+  const n = unresolved(), leaks = state.leaks || [];
+  let h = "";
+  if (leaks.length) h += `<div class="banner bad">A private note may have leaked into the client recap: ${leaks.map(esc).join("; ")}
+      <label style="display:block;color:var(--ink);margin-top:4px"><input type="checkbox" id="leakAck" ${state.leakAck ? "checked" : ""}> I removed it / it's fine to share</label></div>`;
+  h += n ? `<div class="banner bad">${n} item(s) need your check before you can approve. Fix, remove, or tick "I checked this".</div>`
+         : `<div class="banner ok">Every next step and follow-up is backed by a quote from the call, or you've checked it.</div>`;
+  $("banner").innerHTML = h;
+  if ($("leakAck")) $("leakAck").onchange = e => { state.leakAck = e.target.checked; updateBanner(); };
+  $("approve").disabled = n > 0 || (leaks.length > 0 && !state.leakAck);
+  $("approveNote").textContent = $("approve").disabled ? "Resolve the flagged items first." : "";
+}
+
+$("approve").onclick = async () => {
+  const r = await fetch("/api/final", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({recap: state.recap, client_name: state.client_name})});
+  const j = await r.json();
+  $("final").value = j.text; $("finalBox").classList.remove("hidden");
+};
+$("copy").onclick = () => { navigator.clipboard.writeText($("final").value); $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy to clipboard", 1500); };
+</script>
+</body>
+</html>
