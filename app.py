@@ -5,17 +5,17 @@ from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
 
-from coach.core import MODELS, call_model, check, recap_as_text
+from core import MODELS, call_model, check, recap_as_text
 
 ROOT = Path(__file__).resolve().parent
-RUNS = ROOT / "runs.csv"  # every run's model, cost, tokens, problems (gitignored)
+RUNS = ROOT / "runs.log"  # CSV of every run: model, cost, tokens, problems (*.log is gitignored)
 
-server = Flask(__name__, static_folder=str(ROOT / "coach" / "static"))
+server = Flask(__name__, static_folder=str(ROOT))
 
 
 def log_run(res, n_problems):
     new = not RUNS.exists()
-    with RUNS.open("a", newline="") as f:
+    with RUNS.open("a", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         if new:
             w.writerow(["time", "model", "cost_usd", "tokens", "seconds", "problems"])
@@ -30,7 +30,7 @@ def index():
 
 @server.get("/sample")
 def sample():
-    return send_from_directory(ROOT / "samples", "sample_01_synthetic.txt", mimetype="text/plain")
+    return send_from_directory(ROOT, "sample_01_synthetic.txt", mimetype="text/plain")
 
 
 @server.get("/api/models")

@@ -1,11 +1,11 @@
-"""Checks the guardrail code itself (no API calls, free).   python tools/check.py"""
+"""Checks the guardrail code itself (no API calls, free).   python check.py"""
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from coach.core import check, parse_json, quote_found  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from core import check, parse_json, quote_found  # noqa: E402
 
-T = (Path(__file__).resolve().parent.parent / "samples" / "sample_01_synthetic.txt").read_text()
+T = (Path(__file__).resolve().parent / "sample_01_synthetic.txt").read_text(encoding="utf-8")
 ok = True
 
 
@@ -31,6 +31,10 @@ d = check({"recap": {"wins": [], "challenges": ["Your knee is still sore going d
            "coach_checklist": [], "private_notes_for_coach": ["Knee still sore going down stairs"]}, T)
 expect("private note leaking into recap is caught", len(d["leaks"]), 1)
 expect("empty next steps is a problem", any("No next steps" in p for p in d["problems"]), True)
+
+d = check({"recap": {"wins": None, "next_steps": ["Prep two dinners on Sunday"]}, "coach_checklist": None}, T)
+expect("model returning plain strings / nulls doesn't crash, and gets flagged (no quote)",
+       (d["recap"]["wins"], len(d["recap"]["next_steps"][0]["flags"]) > 0, d["coach_checklist"]), ([], True, []))
 
 expect("JSON inside ``` fences parses", parse_json('```json\n{"a": 1}\n```'), {"a": 1})
 

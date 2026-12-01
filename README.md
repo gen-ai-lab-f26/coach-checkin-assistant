@@ -70,6 +70,6 @@ python app.py                 # open http://localhost:5000
 ```
 
 - No key yet? Set `MOCK=1` in `.env` to click through the app with a canned answer (one fake quote is planted so you can see the guardrail flag it).
-- `python tools/check.py` runs the guardrail checks (no API calls).
-- `python tools/cost_check.py samples/sample_01_synthetic.txt --tier cheap --runs 10` runs the 10-run cost check. Repeat with `--tier strong` to compare models. Every run in the app is also logged to `runs.csv` (not committed).
+- `python check.py` runs the guardrail checks (no API calls).
+- `python cost_check.py sample_01_synthetic.txt --tier cheap --runs 10` runs the 10-run cost check. Repeat with `--tier strong` to compare models. Every run in the app is also logged to `runs.log` (not committed).
 - Change which models "cheap" and "strong" use with `MODEL_CHEAP` / `MODEL_STRONG` in `.env` (ids from openrouter.ai/models).

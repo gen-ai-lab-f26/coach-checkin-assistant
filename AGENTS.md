@@ -6,14 +6,14 @@ Your agent reads this file first. Keep it short and current.
 
 - **What this builds:** A local web app where a coach pastes a call transcript and gets a client recap (wins, challenges, next steps) plus a private follow-up checklist. Code checks every next step and follow-up against a quote from the transcript; the coach must fix or confirm flagged items before approving. Nothing is ever sent.
 - **Who it's for:** see `INTENT.md`
-- **Stack:** Python 3.11+, Flask, one HTML page (`coach/static/index.html`), the OpenRouter API. Logic and guardrails live in `coach/core.py`.
+- **Stack:** Python 3.11+, Flask, one HTML page (`index.html`), the OpenRouter API. Logic and guardrails live in `core.py`.
 - **Product Page:** `docs/index.md`, plain Markdown that GitHub Pages turns into the team's public page. Fill it only with facts from `INTENT.md` and `TEST_LOG.md`, and leave a [bracket] where the team has no answer yet.
 
 ## Commands
 
 - **Install:** `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && cp .env.example .env` (then put the key in `.env`)
 - **Run:** `python app.py` then open http://localhost:5000 (set `MOCK=1` in `.env` to try it without an API key)
-- **Check:** `python tools/check.py` (guardrail checks, free) · `python tools/cost_check.py samples/sample_01_synthetic.txt --tier cheap --runs 10` (10-run cost check, spends credit)
+- **Check:** `python check.py` (guardrail checks, free) · `python cost_check.py sample_01_synthetic.txt --tier cheap --runs 10` (10-run cost check, spends credit)
 
 ## Rules
 

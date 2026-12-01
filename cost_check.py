@@ -1,6 +1,6 @@
 """10-run cost check. Runs the same transcript N times and reports cost per run.
 
-    python tools/cost_check.py samples/sample_01_synthetic.txt --tier cheap --runs 10
+    python cost_check.py sample_01_synthetic.txt --tier cheap --runs 10
 
 Cost comes from OpenRouter's own usage report (usage.cost, in USD).
 Also compare your cube's "On me" credit before and after, as the brief asks.
@@ -10,8 +10,8 @@ import statistics
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from coach.core import call_model, check  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from core import call_model, check  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("transcript")
@@ -19,7 +19,7 @@ ap.add_argument("--tier", default="cheap", help="cheap, strong, or a full OpenRo
 ap.add_argument("--runs", type=int, default=10)
 a = ap.parse_args()
 
-text = Path(a.transcript).read_text()
+text = Path(a.transcript).read_text(encoding="utf-8")
 costs, secs, probs = [], [], []
 for i in range(a.runs):
     res = call_model(text, a.tier)

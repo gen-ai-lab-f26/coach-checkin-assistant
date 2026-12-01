@@ -10,7 +10,7 @@ from pathlib import Path
 
 import requests
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 
@@ -18,11 +18,12 @@ def load_env():
     """Read .env into os.environ (no extra dependency needed)."""
     env = ROOT / ".env"
     if env.exists():
-        for line in env.read_text().splitlines():
+        for line in env.read_text(encoding="utf-8-sig").splitlines():
             line = line.strip()
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip())
+                v = v.split(" #")[0].strip().strip('"').strip("'")  # allow quotes / trailing comments
+                os.environ.setdefault(k.strip(), v)
 
 
 load_env()
@@ -33,7 +34,7 @@ MODELS = {
     "strong": os.environ.get("MODEL_STRONG", "anthropic/claude-sonnet-4.5"),
 }
 
-SYSTEM_PROMPT = """You help a coach turn a call transcript into two documents.
+SYSTEM_PROMPT = """You help a fitness coach turn a client call transcript into two documents.
 
 1. CLIENT RECAP — the client will read this. Warm, short, second person ("you").
    Sections: wins, challenges, next_steps.
@@ -73,25 +74,28 @@ def call_model(transcript: str, tier: str = "cheap") -> dict:
         raise RuntimeError("No OPENROUTER_API_KEY in .env (or set MOCK=1 to try the UI).")
 
     model = MODELS.get(tier, tier)
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": "TRANSCRIPT:\n" + transcript},
+        ],
+        "temperature": 0.2,
+        "response_format": {"type": "json_object"},
+        "usage": {"include": True},  # asks OpenRouter to return the $ cost
+    }
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     t0 = time.time()
-    r = requests.post(
-        OPENROUTER_URL,
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-        json={
-            "model": model,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": "TRANSCRIPT:\n" + transcript},
-            ],
-            "temperature": 0.2,
-            "response_format": {"type": "json_object"},
-            "usage": {"include": True},  # asks OpenRouter to return the $ cost
-        },
-        timeout=120,
-    )
-    r.raise_for_status()
+    r = requests.post(OPENROUTER_URL, headers=headers, json=payload, timeout=120)
+    if r.status_code == 400:  # some models reject JSON mode; the prompt already asks for JSON
+        payload.pop("response_format")
+        r = requests.post(OPENROUTER_URL, headers=headers, json=payload, timeout=120)
+    if not r.ok:
+        raise RuntimeError(f"OpenRouter error {r.status_code}: {r.text[:300]}")
     body = r.json()
-    text = body["choices"][0]["message"]["content"]
+    if not body.get("choices"):
+        raise RuntimeError(f"OpenRouter returned no answer: {str(body)[:300]}")
+    text = body["choices"][0]["message"]["content"] or ""
     usage = body.get("usage") or {}
     return {
         "data": parse_json(text),
@@ -143,10 +147,9 @@ DATE_RE = re.compile(
 )
 
 
-def check(result: dict, transcript: str) -> dict:
+def check(data: dict, transcript: str) -> dict:
     """Adds a 'flags' list to every item and returns a summary.
     A flagged item must be fixed or removed by the coach before approval."""
-    data = result
     t_norm = _norm(transcript)
     problems = []
 
@@ -161,18 +164,36 @@ def check(result: dict, transcript: str) -> dict:
         if flags:
             problems.append(f"{where}: {item.get(text_key, '')[:60]}")
 
-    recap = data.setdefault("recap", {})
+    # Models don't always follow the shape exactly. Normalize before checking.
+    def as_text(x):
+        return x if isinstance(x, str) else str(x.get("text") or x.get("task") or "") if isinstance(x, dict) else str(x)
+
+    def as_items(lst, key):
+        out = []
+        for x in lst or []:
+            if isinstance(x, dict):
+                out.append({key: as_text(x), "quote": str(x.get("quote") or "")})
+            else:
+                out.append({key: str(x), "quote": ""})
+        return out
+
+    recap = data.get("recap") if isinstance(data.get("recap"), dict) else {}
+    data["recap"] = recap
     for key in ("wins", "challenges"):
-        recap.setdefault(key, [])
-    for i, step in enumerate(recap.setdefault("next_steps", [])):
+        recap[key] = [as_text(x) for x in (recap.get(key) or [])]
+    recap["next_steps"] = as_items(recap.get("next_steps"), "text")
+    data["coach_checklist"] = as_items(data.get("coach_checklist"), "task")
+    data["private_notes_for_coach"] = [as_text(x) for x in (data.get("private_notes_for_coach") or [])]
+
+    for i, step in enumerate(recap["next_steps"]):
         flag_item(step, "text", f"Next step {i+1}")
-    for i, task in enumerate(data.setdefault("coach_checklist", [])):
+    for i, task in enumerate(data["coach_checklist"]):
         flag_item(task, "task", f"Checklist {i+1}")
 
     # Leak check: private notes must not show up in the client recap.
     recap_text = _norm(json.dumps(recap))
     leaks = []
-    for note in data.setdefault("private_notes_for_coach", []):
+    for note in data["private_notes_for_coach"]:
         words = [w for w in _norm(note).split() if len(w) > 4]
         if words and sum(w in recap_text for w in words) / len(words) > 0.6:
             leaks.append(note)
