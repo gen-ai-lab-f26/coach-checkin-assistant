@@ -13,7 +13,7 @@ Log as you go. A check you ran beats a check you planned. Never invent a result,
 
 | # | Check | Input | Baseline result | Our result | Notes |
 | --- | --- | --- | --- | --- | --- |
-| 1 | | | | | |
+| 1 | Remove a flagged item before approving | Synthetic sample transcript in mock mode | Pending | Pass. The app flagged “Check in by Friday” because the date and supporting quote were missing from the transcript. After I removed the item, approved the recap, and copied the text, the Friday line was gone. | Dec 1. Tested the review and copy workflow using a canned response. |
 | 2 | | | | | |
 | 3 | | | | | |
 | 4 | | | | | |
