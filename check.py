@@ -165,6 +165,12 @@ expect("a guess never overwrites what the owner typed", "title" in seen["guesses
 expect("a guess about value or authenticity is thrown away", "medium" in seen["guesses"], False)
 expect("a series the owner didn't write is not taken as their fact", seen["facts"], {})
 expect("the box around the artwork is kept for cropping", seen["crop"], [0.1, 0.08, 0.92, 0.9])
+# Found with the real model on Dec 7: it reworded what the owner wrote, so both were dropped.
+reworded = extract.read_work("Number 12 of 50 in pencil. Got it from my uncle.", "", ask=lambda m, t: {"data": {
+    "said": {"edition": {"value": "12/50", "quote": "Number 12 of 50"},
+             "acquired": {"value": "Gift from uncle", "quote": "Got it from my uncle"}}}})
+expect("when the AI rewords the owner, the owner's own words are kept (edition 12/50, 'Got it from my uncle')",
+       reworded["facts"], {"edition": "12/50", "acquired": "Got it from my uncle"})
 expect("a crop that would keep almost the whole photo is skipped", extract._crop_box([0, 0, 1, 0.99]), None)
 
 print("\n— The app: browsing, accounts, privacy, shows, collaboration —")

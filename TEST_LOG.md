@@ -88,7 +88,7 @@ Rules: give them only the temporary link and one sentence ("Sign up as a collect
 - **What broke:** Safi's father (tester T2) added a canvas by Jamil Molaeb that is part of a series. LawHa filled in nothing, because it only kept facts the owner had typed. A plain Claude chat, given the same work, offered a lot of likely details. He also found series and numbered prints hard to enter, and wanted dropdowns and clearer "optional" fields.
 - **How we found it:** his own try at the app, reported by Safi on Dec 7.
 - **What we changed:** LawHa now looks at the photo and the comment and gives a first guess for every blank (artist, title, year, medium, size, series, edition), each marked "AI guess" with a one-line reason. Guesses are saved apart from the owner's facts and never reach a label, a public page or For You until the owner picks "I remember" or "I have paperwork". Guesses about price, value or authenticity are thrown away by code. Also: a medium dropdown with "Other", edition boxes ("12 of 50"), a series field, "(optional)" on every field, and the photo cropped to just the artwork (the original is kept).
-- **How we checked:** 14 new checks in check.py (93 in all, all pass) with a stand-in AI. [TO RUN: the same work with the real model, and T2 trying it again.]
+- **How we checked:** 14 new checks in check.py with a stand-in AI. Real model (through Railway, Dec 7, made-up picture): medium and size kept from the comment, year given as a labelled guess ("around 1960s-1970s"), nothing about value, crop box close to the artwork. But it dropped "12 of 50" and "got it from my uncle" because it reworded them; fixed so the owner's own words are kept (one more check, 94 in all). [TO RUN: T2 trying it again.]
 
 ## 5. Known limits
 

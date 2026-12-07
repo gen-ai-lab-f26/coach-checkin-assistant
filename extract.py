@@ -174,6 +174,16 @@ def read_work(text: str, photo_url: str = "", known: dict = None, tier: str = No
             dropped.append(field)
         elif grounded(value, quote, text):
             facts[field] = value
+        elif quote and _norm(quote) in _norm(owner_sentences(text)):
+            # The quote is the owner's own words but the AI reworded it ("12 of 50" -> "12/50",
+            # "got it from my uncle" -> "gift from uncle"): keep the owner's words, not the AI's.
+            nums = re.findall(r"\d+", quote)
+            if field == "edition" and len(nums) >= 2:
+                facts[field] = f"{nums[0]}/{nums[1]}"
+            elif field in ("acquired", "series"):
+                facts[field] = quote.strip(" .,;")[:160]
+            else:
+                dropped.append(field)
         else:
             dropped.append(field)
     guesses = {}
