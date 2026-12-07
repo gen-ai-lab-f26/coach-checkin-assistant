@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
+{% extends "base.html" %}{% from "_macros.html" import csrf, namebar with context %}
 {% block title %}Messages · LawHa{% endblock %}
 {% block content %}
 <div class="feed-col">
@@ -11,12 +11,10 @@
     <span class="small muted">{{ t.last.created[5:10] }}</span></a>
   {% else %}<p class="small muted" style="padding:20px;margin:0">No messages yet. Start one below, or press "Message" on someone's post in the Feed.</p>{% endfor %}
 </div>
-{% if people %}
-<form class="panel" method="get" onsubmit="if(this.to.value){location.href='{{ url_for('social_messages') }}/'+this.to.value;}return false;">
-  <label for="to">New message to</label>
-  <div class="row"><select id="to" name="to" style="flex:1;margin:0"><option value="">Choose a member</option>{% for p in people %}<option value="{{ p.id }}">{{ p.name }} · {{ ROLES[p.role] }}</option>{% endfor %}</select><button>Write</button></div>
-  <p class="small muted" style="margin:8px 0 0">Members who keep their name private aren't listed, but you can reply if they write to you.</p>
-</form>
-{% endif %}
+<div class="panel">
+  <label>New message to</label>
+  {{ namebar('message', label='Type a name') }}
+  <p class="small muted" style="margin:8px 0 0">Members who keep their name private don't show up, but you can reply if they write to you.</p>
+</div>
 </div>
 {% endblock %}

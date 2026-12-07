@@ -448,7 +448,17 @@ with gallery.session_transaction() as sess:
 shy = client()
 post(shy, "/signup", {"email": "shy@example.com", "name": "Hidden Name", "role": "collector", "password": "yet-another-password", "anonymous": "on"})
 circle_page = host.get("/circle").get_data(as_text=True)
-expect("members who keep their name private aren't listed", "Hidden Name" not in circle_page and "Sample Gallery" in circle_page)
+expect("members who keep their name private aren't listed", "Hidden Name" not in circle_page)
+found = lambda c, q: [p["name"] for p in c.get("/people/search?q=" + q).get_json()]
+expect("the name bar finds people as you type, never private members or yourself",
+       (found(host, "sample g"), found(host, "Hidden"), found(host, ""), "Sample Collector" in found(gallery, "sample"),
+        "Sample Collector" in found(host, "sample")),
+       (["Sample Gallery"], [], [], True, False))
+expect("Social has a name bar, not a list of everyone",
+       all("namebar" in pg and "<select name=\"to\"" not in pg and "Choose a member" not in pg and "Sample Gallery" not in pg
+           for pg in (circle_page, host.get("/social/messages").get_data(as_text=True))), True)
+expect("a % or _ in the name bar matches only that character", found(host, "%"), [])
+expect("the name bar needs you to be signed in", client().get("/people/search?q=a").status_code, 302)
 gid = con.execute("SELECT id FROM users WHERE email='gallery@example.com'").fetchone()[0]
 expect("the gallery can't open the show before being invited", gallery.get(f"/studio/{sid}").status_code, 404)
 post(host, "/circle/request", {"to": gid, "show_id": sid, "message": "Would you co-host?"})

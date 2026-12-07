@@ -270,3 +270,13 @@ footer.site { background: var(--stone-100); border-top: 1px solid var(--stone-20
 .tile-tools { flex-wrap: wrap; }
 .tile-tools .mv { flex: 1; }
 .tile-tools select { order: 3; flex-basis: 100%; }
+
+/* name bar (search people by name) */
+.namebar { position: relative; }
+.namebar-input { width: 100%; margin: 0; }
+.namebar-results { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; list-style: none; margin: 4px 0 0; padding: 4px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.08); max-height: 320px; overflow-y: auto; }
+.namebar-results button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0;
+  color: inherit; padding: 8px; border-radius: 8px; cursor: pointer; font: inherit; }
+.namebar-results button:hover, .namebar-results button:focus { background: var(--stone-100); }
+.namebar-none { padding: 10px 8px; font-size: .9em; opacity: .7; }

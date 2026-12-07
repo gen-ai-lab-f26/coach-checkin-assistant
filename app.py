@@ -25,7 +25,7 @@ import base64
 import io
 from pathlib import Path
 
-from flask import (Flask, abort, flash, g, redirect, render_template, request, send_file, session, url_for)
+from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import db
@@ -1463,6 +1463,22 @@ def can_message(uid, other_id):
     return other
 
 
+@server.get("/people/search")
+@login_required
+def people_search():
+    """Name bar for Social: matching members as you type. Private members are never listed."""
+    q = request.args.get("q", "").strip()[:40]
+    if not q:
+        return jsonify([])
+    like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    rows = get_db().execute(
+        "SELECT id, name, role, location FROM users WHERE id<>? AND anonymous=0 AND name LIKE ? ESCAPE '\\' "
+        "ORDER BY CASE WHEN name LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, name LIMIT 8",
+        (current_user()["id"], like, like[1:])).fetchall()
+    return jsonify([{"id": r["id"], "name": r["name"], "about": " · ".join(x for x in (ROLES.get(r["role"], ""), r["location"] or "") if x)}
+                    for r in rows])
+
+
 @server.get("/social")
 @login_required
 def social():
@@ -1482,8 +1498,7 @@ def social_messages():
         o = con.execute("SELECT * FROM users WHERE id=?", (t["other"],)).fetchone()
         last = con.execute("SELECT * FROM messages WHERE id=?", (t["last_id"],)).fetchone()
         rows.append({"u": o, "name": who(o), "last": last, "new": t["new"], "mine": last["from_user"] == uid})
-    people = con.execute("SELECT * FROM users WHERE id<>? AND anonymous=0 ORDER BY name", (uid,)).fetchall()
-    return render_template("social_messages.html", talks=rows, people=people, other=None)
+    return render_template("social_messages.html", talks=rows, other=None)
 
 
 @server.route("/social/messages/<int:other_id>", methods=["GET", "POST"])
@@ -1543,7 +1558,8 @@ def circle():
         ok = {p["id"] for p in people}
         suggestions["items"] = [s for s in suggestions["items"] if int(s["id"].split(":")[1]) in ok]
     return render_template("circle.html", incoming=incoming, outgoing=outgoing, people=people, my_shows=my_shows,
-                           feed=feed, preselect=request.args.get("to", type=int), suggestions=suggestions, when=when,
+                           feed=feed, preselect=next((p for p in people if p["id"] == request.args.get("to", type=int)), None),
+                           suggestions=suggestions, when=when,
                            me_text=matching.member_text(con, current_user()))
 
 

@@ -25,3 +25,11 @@
   {% endfor %}
 </div>
 {% endmacro %}
+{% macro namebar(mode, picked=None, label='Search by name') %}
+<div class="namebar" data-mode="{{ mode }}" data-search="{{ url_for('people_search') }}" data-goto="{{ url_for('social_messages') }}/">
+  <input type="search" class="namebar-input" placeholder="{{ label }}" autocomplete="off" aria-label="{{ label }}" value="{{ picked.name if picked else '' }}">
+  {% if mode == 'pick' %}<input type="hidden" name="to" value="{{ picked.id if picked else '' }}">{% endif %}
+  <ul class="namebar-results" role="listbox" hidden></ul>
+</div>
+<script src="{{ url_for('static', filename='namebar.js') }}" defer></script>
+{% endmacro %}

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
+{% extends "base.html" %}{% from "_macros.html" import csrf, namebar with context %}
 {% block title %}Collaborate · LawHa{% endblock %}
 {% block content %}
 {% with active='collaborate' %}{% include "_social_tabs.html" %}{% endwith %}
@@ -32,7 +32,7 @@
     {% if people %}
     <form method="post" action="{{ url_for('circle_request') }}">{{ csrf() }}
       <label>Who</label>
-      <select name="to">{% for p in people %}<option value="{{ p.id }}" {{ 'selected' if preselect == p.id }}>{{ p.name }} · {{ ROLES[p.role] }}{% if p.location %} · {{ p.location }}{% endif %}</option>{% endfor %}</select>
+      {{ namebar('pick', picked=preselect, label='Type a name') }}
       <label>Invite them to co-host (optional)</label>
       <select name="show_id"><option value="">No show, just get in touch</option>{% for s in my_shows %}<option value="{{ s.id }}">{{ s.title }}</option>{% endfor %}</select>
       <label>Message</label><textarea name="message" placeholder="Say who you are and what you have in mind"></textarea>
@@ -68,11 +68,6 @@
     <h3>Activity</h3>
     <ul class="feed">{% for a in feed %}<li><strong>{{ 'A private member' if a.anonymous else (a.name or 'Someone') }}</strong> {% if a.link %}<a href="{{ a.link }}">{{ a.text }}</a>{% else %}{{ a.text }}{% endif %} <span class="muted small">· {{ a.created[:10] }}</span></li>
     {% else %}<li class="muted small">Nothing yet. Activity appears when members share works, open shows or start collaborations.</li>{% endfor %}</ul>
-  </div>
-  <div class="panel">
-    <h3>Members</h3>
-    <ul class="feed">{% for p in people %}<li>{{ p.name }} <span class="muted small">· {{ ROLES[p.role] }}{% if p.location %} · {{ p.location }}{% endif %}</span> <a class="small" href="{{ url_for('circle', to=p.id) }}">Ask to collaborate</a></li>
-    {% else %}<li class="muted small">No other members yet.</li>{% endfor %}</ul>
   </div>
 </div>
 </div>
