@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
+{% block title %}Join · LawHa{% endblock %}{% block mainclass %}narrow{% endblock %}
+{% block content %}
+<div class="panel" style="max-width:480px;margin:40px auto">
+  <h1 style="font-size:2rem">Join LawHa</h1>
+  <p class="muted small">You need an account to keep an inventory, make shows and collaborate. Browsing is open to everyone.</p>
+  <form method="post">{{ csrf() }}
+    <label for="name">Your name, or your gallery's name</label><input id="name" type="text" name="name" value="{{ form.get('name','') }}" required>
+    <label for="email">Email</label><input id="email" type="email" name="email" value="{{ form.get('email','') }}" autocomplete="email" required>
+    <label for="password">Password (at least 10 characters)</label><input id="password" type="password" name="password" autocomplete="new-password" minlength="10" required>
+    <label>I am a</label>
+    <div class="row">{% for k, v in ROLES.items() %}<label class="inline"><input type="radio" name="role" value="{{ k }}" {{ 'checked' if form.get('role', 'collector') == k }}> {{ v }}</label>{% endfor %}</div>
+    <label class="inline" style="margin-top:16px"><input type="checkbox" name="anonymous" {{ 'checked' if form.get('anonymous') }}> Keep my name private. Others see "A private member".</label>
+    <p><button type="submit">Create account</button></p>
+  </form>
+  <p class="small muted">Your password is stored scrambled and nobody can read it. Everything stays on this computer.</p>
+</div>
+{% endblock %}

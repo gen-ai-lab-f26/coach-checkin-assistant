@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% from "_macros.html" import work_card with context %}
+{% block title %}Artworks · LawHa{% endblock %}
+{% block content %}
+<p class="kicker">Browse</p><h1>Artworks</h1>
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search title, artist or medium">
+  <select name="medium"><option value="">Any medium</option>{% for m in media_kinds %}<option {{ 'selected' if m == medium }}>{{ m }}</option>{% endfor %}</select>
+  <button type="submit">Search</button>{% if q or medium %}<a class="button quiet" href="{{ url_for('artworks') }}">Clear</a>{% endif %}
+</form>
+{% if works %}<div class="grid">{% for w in works %}{{ work_card(w) }}{% endfor %}</div>
+{% else %}<p class="muted">No works match that. Try a different search.</p>{% endif %}
+{% endblock %}

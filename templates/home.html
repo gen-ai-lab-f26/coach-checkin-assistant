@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% from "_macros.html" import work_card with context %}
+{% block hero %}
+{% if hero %}
+<section class="hero">
+  {% if hero.cover_url %}<img src="{{ hero.cover_url }}" alt="" onerror="this.style.display='none'">{% endif %}
+  <div class="text">
+    <p class="kicker">Now viewing</p>
+    <h1>{{ hero.title }}</h1>
+    {% if hero.subtitle %}<p class="sub">{{ hero.subtitle }}</p>{% endif %}
+    <a class="btn-light" href="{{ url_for('show_public', show_id=hero.id) }}">Explore the show</a>
+    <a class="btn-ghost" href="{{ url_for('artworks') }}">Browse all artworks</a>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+{% block content %}
+<p class="lede">A home for the art you own and the art you love. Browse works and shows, keep a careful record of your collection, and put together shows with galleries, artists and other collectors.</p>
+
+<section class="section">
+  <div class="section-head"><div><p class="kicker">Selected</p><h2>Featured works</h2></div><a href="{{ url_for('artworks') }}">All works</a></div>
+  <div class="grid">{% for w in works %}{{ work_card(w) }}{% endfor %}</div>
+</section>
+
+<section class="section">
+  <div class="section-head"><div><p class="kicker">People</p><h2>Featured artists</h2></div><a href="{{ url_for('artists') }}">All artists</a></div>
+  <div class="grid">
+  {% for a in artists %}
+    <a class="card-artist" href="{{ url_for('artist', artist_id=a.id) }}">
+      <div class="frame">{% if a.image_url %}<img src="{{ a.image_url }}" alt="" onerror="this.style.display='none'">{% endif %}</div>
+      <h3 style="margin-top:12px">{{ a.name }}</h3>
+      <div class="muted small">{{ a.location }}{% if a.is_sample %} · Sample{% endif %}</div>
+    </a>
+  {% endfor %}
+  </div>
+</section>
+
+{% if feed %}
+<section class="section">
+  <div class="section-head"><div><p class="kicker">Inner Circle</p><h2>Recently</h2></div><a href="{{ url_for('circle') }}">Inner Circle</a></div>
+  <ul class="feed">{% for a in feed %}<li><strong>{{ 'A private member' if a.anonymous else (a.name or 'Someone') }}</strong> {% if a.link %}<a href="{{ a.link }}">{{ a.text }}</a>{% else %}{{ a.text }}{% endif %} <span class="muted small">· {{ a.created[:10] }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,122 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
+{% block title %}{{ s.title }} · Curation Studio{% endblock %}
+{% macro flag_box(f, work_id) %}
+<div class="flag{{ ' done' if f.done }}">
+  {{ plain_reason(f) }}
+  {% if f.done %}<div class="small">You said this is fine.</div>
+  {% elif role == 'host' %}
+  <div>
+    <form method="post" action="{{ url_for('studio_item', show_id=s.id) }}">{{ csrf() }}<input type="hidden" name="work_id" value="{{ work_id }}"><input type="hidden" name="key" value="{{ f.key }}"><input type="hidden" name="action" value="remove"><button class="quiet">{{ "I've removed it" if f.key.startswith(('model:','paperwork:')) else 'Remove it' }}</button></form>
+    <form method="post" action="{{ url_for('studio_item', show_id=s.id) }}">{{ csrf() }}<input type="hidden" name="work_id" value="{{ work_id }}"><input type="hidden" name="key" value="{{ f.key }}"><input type="hidden" name="action" value="keep"><button class="quiet">Keep it, it's true</button></form>
+  </div>
+  {% endif %}
+</div>
+{% endmacro %}
+{% macro editor(text, flags, approved, work_id) %}
+  {% if role == 'host' %}
+  <form method="post" action="{{ url_for('studio_item', show_id=s.id) }}">{{ csrf() }}<input type="hidden" name="work_id" value="{{ work_id }}"><input type="hidden" name="action" value="save">
+    <textarea name="text" style="min-height:110px">{{ text }}</textarea>
+    <button class="quiet" style="margin-top:6px">Save changes</button>
+  </form>
+  {% else %}<p class="label-text">{{ text or 'No label yet.' }}</p>{% endif %}
+  {% for f in flags %}{{ flag_box(f, work_id) }}{% endfor %}
+  {% if role == 'host' and text %}
+  {% set open = flags|rejectattr('done')|list %}
+  <form method="post" action="{{ url_for('studio_item', show_id=s.id) }}" class="row" style="margin-top:10px">{{ csrf() }}<input type="hidden" name="work_id" value="{{ work_id }}">
+    {% if approved %}<span class="approved">Approved</span><input type="hidden" name="action" value="unapprove"><button class="quiet">Undo approval</button>
+    {% else %}<input type="hidden" name="action" value="approve"><button {{ 'disabled' if open }}>Approve</button>{% if open %}<span class="small muted">Deal with everything in red first.</span>{% endif %}{% endif %}
+  </form>
+  {% elif approved %}<span class="approved">Approved by the host</span>{% endif %}
+{% endmacro %}
+{% block content %}
+<p class="kicker"><a href="{{ url_for('studio') }}">Curation Studio</a> · {{ 'You host this show' if role == 'host' else 'You co-host this show' }}</p>
+<h1>{{ s.title }}</h1>
+
+<div class="two">
+<div>
+  {% if role == 'host' %}
+  <details class="panel"><summary class="serif" style="cursor:pointer;font-size:18px">Show details</summary>
+  <form method="post" action="{{ url_for('studio_details', show_id=s.id) }}">{{ csrf() }}
+    <label>Name</label><input type="text" name="title" value="{{ s.title }}">
+    <label>Subtitle (optional)</label><input type="text" name="subtitle" value="{{ s.subtitle }}">
+    <label>Anything you'd like the introduction to mention</label><textarea name="note">{{ s.note }}</textarea>
+    <div class="two"><div><label>Opens</label><input type="date" name="start_date" value="{{ s.start_date }}"></div><div><label>Closes</label><input type="date" name="end_date" value="{{ s.end_date }}"></div></div>
+    <label>Where (for example: Online, or a gallery's name)</label><input type="text" name="venue" value="{{ s.venue }}">
+    <p><button>Save details</button></p>
+  </form></details>
+  {% endif %}
+
+  <div class="panel">
+    <h3>Add works from your inventory</h3>
+    {% if mine %}
+    <form method="post" action="{{ url_for('studio_add', show_id=s.id) }}" class="row">{{ csrf() }}
+      <select name="work_id" style="flex:1">{% for w in mine %}<option value="{{ w.id }}">{{ w.title or 'Untitled' }} — {{ w.artist_name or 'Artist unknown' }}</option>{% endfor %}</select>
+      <button>Add</button>
+    </form>
+    {% else %}<p class="small muted">Nothing left to add. <a href="{{ url_for('work_form') }}">Add a work to your inventory</a> first.</p>{% endif %}
+  </div>
+
+  {% if role == 'host' %}
+  <div class="panel">
+    <h3>Write the labels</h3>
+    <p class="small muted">LawHa writes a label for every work and an introduction for the show, using only what's in your inventory. Anything it can't back up is marked in red. Writing again replaces all labels.</p>
+    <form method="post" action="{{ url_for('studio_write', show_id=s.id) }}" class="row" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Writing… up to a minute'">{{ csrf() }}
+      <select name="tier" style="width:auto"><option value="cheap">Faster</option><option value="strong">More careful</option></select>
+      <button {{ 'disabled' if not items }}>Write the labels</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+<div>
+  <div class="panel">
+    <h3>Who's in this show</h3>
+    <ul class="feed">{% for m in members %}<li>{{ m.name }} <span class="muted small">· {{ ROLES[m.role] }} · {{ 'Host' if m.member_role == 'host' else 'Co-host' }}</span></li>{% endfor %}</ul>
+    {% if role == 'host' %}<p class="small" style="margin-top:10px"><a href="{{ url_for('circle') }}">Invite a gallery, artist or collector to co-host</a> from the Inner Circle.</p>{% endif %}
+  </div>
+  {% if role == 'host' %}
+  <div class="panel">
+    <h3>Who can see it</h3>
+    {% if blockers %}<div class="blockers"><strong>Not ready to share yet.</strong><br>{% for b in blockers %}{{ b }}<br>{% endfor %}</div>
+    {% else %}<div class="ok-box">Everything is approved.</div>{% endif %}
+    <form method="post" action="{{ url_for('studio_visibility', show_id=s.id) }}" style="margin-top:12px">{{ csrf() }}
+      {% for v, t in [('draft','Draft: only members of this show'), ('link','Anyone with the link'), ('public','Everyone, in Viewing')] %}
+      <label class="inline"><input type="radio" name="visibility" value="{{ v }}" {{ 'checked' if s.visibility == v }} {{ 'disabled' if blockers and v != 'draft' }}> {{ t }}</label>
+      {% endfor %}
+      <p><button>Save</button></p>
+    </form>
+    {% if s.visibility in ('link','public') %}
+    <p class="small">Link: <code>{{ url_for('show_link', token=s.share_token, _external=True) }}</code></p>
+    <form method="post" action="{{ url_for('studio_new_link', show_id=s.id) }}">{{ csrf() }}<button class="quiet">Make a new link (the old one stops working)</button></form>
+    {% endif %}
+    <p class="small"><a href="{{ url_for('show_public', show_id=s.id) }}">Preview the show</a></p>
+  </div>
+  {% endif %}
+</div>
+</div>
+
+<section class="section">
+  <div class="section-head"><h2>Introduction</h2></div>
+  {% if s.statement or role == 'host' %}{{ editor(s.statement, st_flags, s.statement_approved, 0) }}{% else %}<p class="muted">No introduction yet.</p>{% endif %}
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Works and labels</h2></div>
+  {% for it in items %}
+  <div class="item panel" id="w{{ it.w.id }}">
+    <div class="frame">{% if it.img %}<img src="{{ it.img }}" alt="" onerror="this.outerHTML='<div class=noimg style=height:200px>Image unavailable offline</div>'">{% else %}<div class="noimg" style="height:200px">No photo</div>{% endif %}
+      {% if role == 'host' or it.w.added_by == me.id %}
+      <form method="post" action="{{ url_for('studio_remove', show_id=s.id, work_id=it.w.id) }}" style="margin-top:8px">{{ csrf() }}<button class="quiet" style="font-size:12px;padding:4px 8px">Take out of show</button></form>{% endif %}
+    </div>
+    <div>
+      <p class="facts-line">{{ it.line }} {% if it.w.paperwork_file %}<span class="badge">Has paperwork</span>{% endif %}</p>
+      {{ editor(it.w.label, it.flags, it.w.approved, it.w.id) }}
+    </div>
+  </div>
+  {% else %}<p class="muted">No works in this show yet.</p>{% endfor %}
+</section>
+
+{% if role == 'host' %}
+<form method="post" action="{{ url_for('studio_delete', show_id=s.id) }}" onsubmit="return confirm('Delete this show? Your works stay in your inventory.')">{{ csrf() }}<button class="danger">Delete show</button></form>
+{% endif %}
+{% endblock %}

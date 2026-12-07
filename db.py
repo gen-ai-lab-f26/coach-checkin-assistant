@@ -1,0 +1,162 @@
+"""LawHa's local database (SQLite, one file in private/, which is git-ignored).
+
+Everything a member adds stays on this computer: accounts, works, shows, photos.
+Sample content (made-up artists and works with stock photos) is marked is_sample=1.
+"""
+import json
+import secrets
+import sqlite3
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+PRIVATE = ROOT / "private"
+UPLOADS = PRIVATE / "uploads"
+DB_PATH = PRIVATE / "lawha.db"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('collector','artist','gallery')),
+  bio TEXT DEFAULT '',
+  location TEXT DEFAULT '',
+  anonymous INTEGER DEFAULT 0,
+  pw_hash TEXT NOT NULL,
+  created TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS artists (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  bio TEXT DEFAULT '',
+  location TEXT DEFAULT '',
+  image_url TEXT DEFAULT '',
+  user_id INTEGER REFERENCES users(id),
+  is_sample INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS works (
+  id INTEGER PRIMARY KEY,
+  owner_id INTEGER REFERENCES users(id),
+  artist_name TEXT DEFAULT '',
+  title TEXT DEFAULT '',
+  year TEXT DEFAULT '',
+  medium TEXT DEFAULT '',
+  size TEXT DEFAULT '',
+  acquired TEXT DEFAULT '',
+  sources TEXT DEFAULT '{}',          -- field -> paperwork | memory | unknown
+  notes TEXT DEFAULT '',
+  description TEXT DEFAULT '',        -- sample works only
+  photo_file TEXT,                    -- private/uploads/<name>, cleaned of GPS
+  paperwork_file TEXT,
+  image_url TEXT DEFAULT '',          -- sample works only (stock photo)
+  visibility TEXT DEFAULT 'private' CHECK (visibility IN ('private','public')),
+  is_sample INTEGER DEFAULT 0,
+  created TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS shows (
+  id INTEGER PRIMARY KEY,
+  owner_id INTEGER REFERENCES users(id),
+  title TEXT NOT NULL,
+  subtitle TEXT DEFAULT '',
+  note TEXT DEFAULT '',
+  statement TEXT DEFAULT '',
+  statement_confirmed TEXT DEFAULT '[]',
+  statement_approved INTEGER DEFAULT 0,
+  venue TEXT DEFAULT '',
+  start_date TEXT DEFAULT '',
+  end_date TEXT DEFAULT '',
+  cover_url TEXT DEFAULT '',
+  visibility TEXT DEFAULT 'draft' CHECK (visibility IN ('draft','link','public')),
+  share_token TEXT,
+  is_sample INTEGER DEFAULT 0,
+  created TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS show_works (
+  show_id INTEGER REFERENCES shows(id),
+  work_id INTEGER REFERENCES works(id),
+  added_by INTEGER REFERENCES users(id),
+  label TEXT DEFAULT '',
+  model_flags TEXT DEFAULT '[]',      -- flags the AI raised about itself (outside knowledge, paperwork)
+  confirmed TEXT DEFAULT '[]',        -- flag keys the host said are true
+  approved INTEGER DEFAULT 0,
+  position INTEGER DEFAULT 0,
+  PRIMARY KEY (show_id, work_id)
+);
+CREATE TABLE IF NOT EXISTS show_members (
+  show_id INTEGER REFERENCES shows(id),
+  user_id INTEGER REFERENCES users(id),
+  role TEXT NOT NULL CHECK (role IN ('host','cohost')),
+  PRIMARY KEY (show_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS collab_requests (
+  id INTEGER PRIMARY KEY,
+  from_user INTEGER REFERENCES users(id),
+  to_user INTEGER REFERENCES users(id),
+  show_id INTEGER REFERENCES shows(id),
+  message TEXT DEFAULT '',
+  status TEXT DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined')),
+  created TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS activity (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id),
+  text TEXT NOT NULL,
+  link TEXT DEFAULT '',
+  public INTEGER DEFAULT 1,
+  created TEXT DEFAULT CURRENT_TIMESTAMP
+);
+"""
+
+
+def connect(path=None) -> sqlite3.Connection:
+    path = Path(path or DB_PATH)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    UPLOADS.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path, check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys = ON")
+    return con
+
+
+def init(con: sqlite3.Connection):
+    con.executescript(SCHEMA)
+    if not con.execute("SELECT 1 FROM artists LIMIT 1").fetchone():
+        seed(con)
+    con.commit()
+
+
+def new_token() -> str:
+    return secrets.token_urlsafe(24)
+
+
+# ---------- sample content: made-up artists and works, stock photos ----------
+
+SAMPLE_FILE = ROOT / "sample_gallery.json"
+
+
+def seed(con: sqlite3.Connection):
+    data = json.loads(SAMPLE_FILE.read_text(encoding="utf-8"))
+    artist_ids = {}
+    for a in data["artists"]:
+        cur = con.execute("INSERT INTO artists (name, bio, location, image_url, is_sample) VALUES (?,?,?,?,1)",
+                          (a["name"], a.get("bio", ""), a.get("location", ""), a.get("image_url", "")))
+        artist_ids[a["name"]] = cur.lastrowid
+    work_ids = {}
+    for w in data["works"]:
+        sources = {f: "memory" if w.get(k) else "unknown" for f, k in (("artist", "artist_name"), ("title", "title"), ("year", "year"), ("medium", "medium"), ("size", "size"))}
+        cur = con.execute(
+            "INSERT INTO works (artist_name, title, year, medium, size, description, image_url, sources, visibility, is_sample)"
+            " VALUES (?,?,?,?,?,?,?,?, 'public', 1)",
+            (w["artist_name"], w["title"], w.get("year", ""), w.get("medium", ""), w.get("size", ""),
+             w.get("description", ""), w.get("image_url", ""), json.dumps(sources)))
+        work_ids[w["title"]] = cur.lastrowid
+    for s in data["shows"]:
+        cur = con.execute(
+            "INSERT INTO shows (title, subtitle, statement, statement_approved, venue, start_date, end_date, cover_url,"
+            " visibility, is_sample) VALUES (?,?,?,1,?,?,?,?, 'public', 1)",
+            (s["title"], s.get("subtitle", ""), s.get("statement", ""), s.get("venue", ""), s.get("start_date", ""),
+             s.get("end_date", ""), s.get("cover_url", "")))
+        for i, t in enumerate(s.get("works", [])):
+            if t in work_ids:
+                con.execute("INSERT INTO show_works (show_id, work_id, label, approved, position) VALUES (?,?,?,1,?)",
+                            (cur.lastrowid, work_ids[t], s.get("labels", {}).get(t, ""), i))

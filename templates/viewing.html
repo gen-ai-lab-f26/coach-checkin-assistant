@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Viewing · LawHa{% endblock %}
+{% block content %}
+<p class="kicker">Online shows</p><h1>Viewing</h1>
+<p class="muted" style="margin-bottom:32px">Shows put together by collectors, artists and galleries. Every label was approved by the people who made the show.</p>
+{% for s in shows %}
+<a class="card-show" href="{{ url_for('show_public', show_id=s.id) }}">
+  <div class="frame">{% if s.cover_url %}<img src="{{ s.cover_url }}" alt="" onerror="this.style.display='none'">{% endif %}</div>
+  <div class="body">
+    <p class="kicker">{% if s.start_date %}{{ s.start_date }}{% if s.end_date %} – {{ s.end_date }}{% endif %}{% endif %}{% if s.venue %} · {{ s.venue }}{% endif %}{% if s.is_sample %} · Sample{% endif %}</p>
+    <h2>{{ s.title }}</h2>
+    {% if s.subtitle %}<p class="serif" style="font-style:italic">{{ s.subtitle }}</p>{% endif %}
+    <p class="muted">{{ (s.statement or '')[:220] }}{% if (s.statement or '')|length > 220 %}…{% endif %}</p>
+  </div>
+</a>
+{% else %}<p class="muted">No shows yet.</p>{% endfor %}
+{% endblock %}

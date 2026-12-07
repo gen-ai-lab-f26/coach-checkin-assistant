@@ -28,3 +28,16 @@ build/
 out/
 .DS_Store
 *.log
+
+# Collector photos, receipts and exported shows are private: never commit them.
+# (The repo is public. Keep real artwork photos and paperwork in private/.)
+private/
+exports/
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.webp
+*.pdf
+# Product page images are fine: only put screenshots here, never the collector's own photos.
+!docs/**

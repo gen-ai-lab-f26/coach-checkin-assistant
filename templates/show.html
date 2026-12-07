@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ s.title }} · LawHa{% endblock %}
+{% block hero %}
+<section class="show-hero"><div class="inner">
+  <p class="kicker">{% if s.start_date %}{{ s.start_date }}{% if s.end_date %} – {{ s.end_date }}{% endif %}{% endif %}{% if s.venue %} · {{ s.venue }}{% endif %}{% if s.visibility == 'draft' %} · Draft, only members can see this{% elif s.visibility == 'link' %} · Shared by link{% endif %}</p>
+  <h1>{{ s.title }}</h1>
+  {% if s.subtitle %}<p class="sub">{{ s.subtitle }}</p>{% endif %}
+  {% if hosts %}<p class="small" style="color:#d6d3d1">Hosted by {% for h in hosts %}{{ display_name(h) }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+</div></section>
+{% endblock %}
+{% block mainclass %}narrow{% endblock %}
+{% block content %}
+{% if s.statement %}<p class="statement">{{ s.statement }}</p>{% endif %}
+{% for it in items %}
+<figure class="show-work">
+  <div class="frame">{% if it.img %}<img src="{{ it.img }}" alt="{{ it.w.title }}" onerror="this.outerHTML='<div class=noimg style=height:320px>Image unavailable offline</div>'">{% else %}<div class="noimg" style="height:320px">No photo</div>{% endif %}</div>
+  <figcaption>
+    <p class="facts-line">{{ it.line }} {% if it.w.paperwork_file %}<span class="badge">Has paperwork</span>{% endif %}</p>
+    <p class="label-text">{{ it.label }}</p>
+  </figcaption>
+</figure>
+{% endfor %}
+<p class="muted small">Labels written with help from LawHa and approved by the hosts. "Has paperwork" means the owner has a receipt or certificate. LawHa does not check whether a work is authentic or what it is worth.</p>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Artists · LawHa{% endblock %}
+{% block content %}
+<p class="kicker">Browse</p><h1>Artists</h1>
+<form class="filters" method="get"><input type="search" name="q" value="{{ q }}" placeholder="Search by name or place"><button type="submit">Search</button></form>
+<div class="grid">
+{% for a in artists %}
+  <a class="card-artist" href="{{ url_for('artist', artist_id=a.id) }}">
+    <div class="frame">{% if a.image_url %}<img src="{{ a.image_url }}" alt="" onerror="this.style.display='none'">{% endif %}</div>
+    <h3 style="margin-top:12px">{{ a.name }}</h3>
+    <div class="muted small">{{ a.location }}{% if a.is_sample %} · Sample{% endif %}</div>
+  </a>
+{% else %}<p class="muted">No artists match that.</p>{% endfor %}
+</div>
+{% endblock %}

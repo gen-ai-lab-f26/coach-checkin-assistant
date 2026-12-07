@@ -1,0 +1,57 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
+{% block title %}Inner Circle · LawHa{% endblock %}
+{% block content %}
+<p class="kicker">Collaborate</p><h1>Inner Circle</h1>
+<p class="muted">Ask a gallery, artist or collector to work with you, for example to co-host a show. Members who keep their name private don't appear here.</p>
+<div class="two">
+<div>
+  <div class="panel">
+    <h3>Ask someone to collaborate</h3>
+    {% if people %}
+    <form method="post" action="{{ url_for('circle_request') }}">{{ csrf() }}
+      <label>Who</label>
+      <select name="to">{% for p in people %}<option value="{{ p.id }}" {{ 'selected' if preselect == p.id }}>{{ p.name }} · {{ ROLES[p.role] }}{% if p.location %} · {{ p.location }}{% endif %}</option>{% endfor %}</select>
+      <label>Invite them to co-host (optional)</label>
+      <select name="show_id"><option value="">No show, just get in touch</option>{% for s in my_shows %}<option value="{{ s.id }}">{{ s.title }}</option>{% endfor %}</select>
+      <label>Message</label><textarea name="message" placeholder="Say who you are and what you have in mind"></textarea>
+      <p><button>Send request</button></p>
+    </form>
+    {% else %}<p class="small muted">No other members yet. When others join on this computer, they'll appear here.</p>{% endif %}
+  </div>
+
+  <div class="panel">
+    <h3>Requests to you</h3>
+    {% for r in incoming %}
+    <div style="border-bottom:1px solid var(--line);padding:10px 0">
+      <strong>{{ 'A private member' if r.anonymous else r.name }}</strong> <span class="muted small">· {{ ROLES[r.role] }}</span>
+      {% if r.show_title %}<div class="small">Invites you to co-host <em>{{ r.show_title }}</em></div>{% endif %}
+      {% if r.message %}<p class="serif" style="margin:6px 0">{{ r.message }}</p>{% endif %}
+      {% if r.status == 'pending' %}
+      <div class="row"><form method="post" action="{{ url_for('circle_answer', req_id=r.id, answer='accept') }}">{{ csrf() }}<button>Accept</button></form>
+      <form method="post" action="{{ url_for('circle_answer', req_id=r.id, answer='decline') }}">{{ csrf() }}<button class="quiet">Decline</button></form></div>
+      {% else %}<span class="badge">{{ r.status|capitalize }}</span>{% endif %}
+    </div>
+    {% else %}<p class="small muted">None yet.</p>{% endfor %}
+  </div>
+
+  <div class="panel">
+    <h3>Requests you sent</h3>
+    {% for r in outgoing %}
+    <div class="small" style="padding:6px 0">{{ r.name }}{% if r.show_title %} · co-host <em>{{ r.show_title }}</em>{% endif %} · <span class="badge">{{ r.status|capitalize }}</span></div>
+    {% else %}<p class="small muted">None yet.</p>{% endfor %}
+  </div>
+</div>
+<div>
+  <div class="panel">
+    <h3>Activity</h3>
+    <ul class="feed">{% for a in feed %}<li><strong>{{ 'A private member' if a.anonymous else (a.name or 'Someone') }}</strong> {% if a.link %}<a href="{{ a.link }}">{{ a.text }}</a>{% else %}{{ a.text }}{% endif %} <span class="muted small">· {{ a.created[:10] }}</span></li>
+    {% else %}<li class="muted small">Nothing yet. Activity appears when members share works, open shows or start collaborations.</li>{% endfor %}</ul>
+  </div>
+  <div class="panel">
+    <h3>Members</h3>
+    <ul class="feed">{% for p in people %}<li>{{ p.name }} <span class="muted small">· {{ ROLES[p.role] }}{% if p.location %} · {{ p.location }}{% endif %}</span> <a class="small" href="{{ url_for('circle', to=p.id) }}">Ask to collaborate</a></li>
+    {% else %}<li class="muted small">No other members yet.</li>{% endfor %}</ul>
+  </div>
+</div>
+</div>
+{% endblock %}

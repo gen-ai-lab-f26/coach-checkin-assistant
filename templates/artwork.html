@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ w.title or 'Untitled' }} · LawHa{% endblock %}
+{% block content %}
+<div class="two">
+  <div class="panel" style="padding:28px">
+    {% set src = work_img(w) %}
+    {% if src %}<img src="{{ src }}" alt="{{ w.title }}" onerror="this.outerHTML='<div class=noimg style=height:420px>Image unavailable offline</div>'">{% else %}<div class="noimg" style="height:420px">No photo yet</div>{% endif %}
+  </div>
+  <div>
+    <p class="kicker">{% if w.is_sample %}Sample work{% else %}{{ 'Shared by ' + display_name(owner) if owner else 'Artwork' }}{% endif %}</p>
+    <h1>{{ w.title or 'Untitled' }}</h1>
+    <p class="facts-line">{{ line }}</p>
+    {% if w.description %}<p class="label-text">{{ w.description }}</p>{% endif %}
+    <table class="small" style="margin-top:24px">
+      {% for k, f in facts.items() %}{% if f.value %}
+      <tr><th>{{ FIELD_LABELS[k] }}</th><td>{{ f.value }}</td><td class="muted">{{ {'paperwork':'from paperwork','memory':'from memory'}.get(f.source, '') if not w.is_sample else '' }}</td></tr>
+      {% endif %}{% endfor %}
+    </table>
+    {% if w.paperwork_file %}<p><span class="badge">Has paperwork</span></p>{% endif %}
+    {% if me and w.owner_id == me.id %}<p><a class="button quiet" href="{{ url_for('work_form', work_id=w.id) }}">Edit</a></p>{% endif %}
+  </div>
+</div>
+{% endblock %}

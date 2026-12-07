@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
+{% block title %}Profile · LawHa{% endblock %}{% block mainclass %}narrow{% endblock %}
+{% block content %}
+<p class="kicker">Your account</p><h1>Profile and privacy</h1>
+<form method="post" class="panel">{{ csrf() }}
+  <label for="name">Name</label><input id="name" type="text" name="name" value="{{ u.name }}">
+  <label>I am a</label>
+  <div class="row">{% for k, v in ROLES.items() %}<label class="inline"><input type="radio" name="role" value="{{ k }}" {{ 'checked' if u.role == k }}> {{ v }}</label>{% endfor %}</div>
+  <label for="location">Where you're based (optional)</label><input id="location" type="text" name="location" value="{{ u.location }}">
+  <label for="bio">About you (optional)</label><textarea id="bio" name="bio">{{ u.bio }}</textarea>
+  <label class="inline" style="margin-top:16px"><input type="checkbox" name="anonymous" {{ 'checked' if u.anonymous }}> Keep my name private. Others see "A private member", and people can't find me in the Inner Circle.</label>
+  <p><button type="submit">Save</button></p>
+</form>
+{% endblock %}
