@@ -99,6 +99,7 @@ button:disabled { opacity: .35; cursor: not-allowed; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .panel { background: var(--card); border: 1px solid var(--stone-200); padding: 24px; margin: 0 0 24px; }
 .fact { display: grid; grid-template-columns: 1fr 180px; gap: 8px; align-items: end; }
+.fact > label { grid-column: 1 / -1; margin-bottom: -4px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
 table { width: 100%; border-collapse: collapse; }
 td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--stone-200); vertical-align: top; }

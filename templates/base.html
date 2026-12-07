@@ -17,7 +17,7 @@
     <a href="{{ url_for('viewing') }}" class="{{ 'on' if ep in ('viewing','show_public','show_link') }}">Viewing</a>
     <a href="{{ url_for('circle') }}" class="{{ 'on' if ep.startswith('circle') }}">Inner Circle</a>
     <a href="{{ url_for('studio') }}" class="{{ 'on' if ep.startswith('studio') }}">Curation Studio</a>
-    <a href="{{ url_for('inventory') }}" class="{{ 'on' if ep in ('inventory','work_form') }}">Inventory</a>
+    <a href="{{ url_for('inventory') }}" class="{{ 'on' if ep in ('inventory','work_form','work_new') }}">Inventory</a>
   </nav>
   <div class="actions">
     {% if me %}

@@ -2,7 +2,7 @@
 {% block title %}Inventory · LawHa{% endblock %}
 {% block content %}
 <div class="section-head" style="margin-top:0"><div><p class="kicker">Private to you</p><h1 style="margin:0">Inventory</h1></div>
-<a class="button" style="color:#fff" href="{{ url_for('work_form') }}">Add a work</a></div>
+<a class="button" style="color:#fff" href="{{ url_for('work_new') }}">Add a work</a></div>
 <p class="muted">A record of the works you own or made: photos, paperwork, and where each fact comes from. Works are private unless you choose to share them.</p>
 {% if works %}
 <table>
@@ -19,6 +19,6 @@
   {% endfor %}
 </table>
 {% else %}
-<div class="panel"><p>Your inventory is empty. <a href="{{ url_for('work_form') }}">Add your first work</a>.</p></div>
+<div class="panel"><p>Your inventory is empty. <a href="{{ url_for('work_new') }}">Add your first work</a>.</p></div>
 {% endif %}
 {% endblock %}

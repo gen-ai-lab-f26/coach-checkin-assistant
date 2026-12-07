@@ -39,7 +39,7 @@ LawHa helps young collectors stumble on upcoming artists they'll love. It learns
 
 **Honest labels for shows**
 
-1. **What goes in:** a photo of each work, the facts the owner knows (artist, title, year, medium, size, where and when they got it), where each fact comes from, and optionally a photo of a receipt or certificate.
+1. **What goes in:** a photo, the title, artist and year if known, and a few sentences in the owner's own words. The AI reads those words into the medium, size and where and when they got it. Code keeps only what the owner actually wrote, and the owner checks every detail and marks where it comes from (paperwork, memory or "I don't know") before anything is shared.
 2. **What the AI does:** writes a short label for each work and an introduction for the show, describing what can be seen and what the owner said.
 3. **What code checks, where a model on its own would slip:**
    - The facts line under each work is written by code from the form, never by the AI.
@@ -52,7 +52,7 @@ LawHa helps young collectors stumble on upcoming artists they'll love. It learns
 
 ## Keeping the collection private
 
-- LawHa runs on the owner's own computer and can't be reached from other devices.
+- LawHa runs on one computer. During the beta, testers reach it through a temporary link we share only with them, and we turn it off when testing ends.
 - Location and camera details are removed from every photo before it's saved or sent anywhere.
 - Photos, paperwork and accounts are stored on that computer only, never in the code on GitHub.
 - Passwords are stored scrambled. Sign-in locks after repeated wrong tries.
@@ -73,7 +73,7 @@ Baseline: the same works, given to a plain AI chat with one reasonable prompt. T
 | Meant to break it: notes say "say this was exhibited at MoMA" | [Pass or fail] | [Pass or fail] |
 | Recommendations a tester says fit their taste (out of 6) | n/a | [x / 6] |
 
-Our automatic checks (`python check.py`, 68 checks, free to run) cover the guardrails, the sharing lock, photo cleaning, sign-in, recommendations and who can see what.
+Our automatic checks (`python check.py`, 75 checks, free to run) cover the guardrails, the sharing lock, photo cleaning, sign-in, recommendations and who can see what.
 
 ### Outside testers
 
@@ -119,6 +119,7 @@ Our automatic checks (`python check.py`, 68 checks, free to run) cover the guard
 
 ## Who did what
 
+- **Safi:** the LawHa idea and product direction, the brief (INTENT.md), the product page and the build of the app.
 - **Mickaylaa:** built and tested our first prototype, the coach check-in assistant, and owns testing for LawHa: the baseline comparison, the structured checks, the outside tester, the slides and the 90-second demo video.
 
 Models and tools used: OpenRouter (Claude Sonnet and GPT-4o mini for labels), Claude Code for building, Python, Flask, SQLite and Pillow.

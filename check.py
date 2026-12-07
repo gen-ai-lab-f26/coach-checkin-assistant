@@ -129,6 +129,20 @@ expect("a photo over 10 MB is refused", refused("data:image/jpeg;base64," + "A" 
 
 
 
+print("\n— Reading the owner's comments —")
+import extract  # noqa: E402
+said = "Screen print, 50 x 70 cm, made in 2019. Got it at an open studio in Brooklyn last spring."
+rules = extract.read_comments(said)["facts"]
+expect("practice mode reads medium, size, the year it was made and where it was got",
+       (rules.get("medium"), rules.get("size"), rules.get("year"), "open studio" in rules.get("acquired", "")),
+       ("Screen print", "50 x 70 cm", "2019", True))
+invented = extract.read_comments("A small painting I love.", ask=lambda m, t: {"data": {
+    "medium": {"value": "oil on canvas", "quote": "oil on canvas"},
+    "year": {"value": "1998", "quote": "painted in 1998"},
+    "size": {"value": "small", "quote": "A small painting"}}})
+expect("anything the AI adds that the owner didn't say is dropped", invented["facts"], {"size": "small"})
+expect("the bought-in year isn't taken as the year it was made", extract.by_rules("I bought it in 2015.").get("year"), None)
+
 print("\n— The app: browsing, accounts, privacy, shows, collaboration —")
 
 
@@ -164,14 +178,23 @@ pw_row = lawha_db.connect(os.environ["LAWHA_DB"]).execute("SELECT pw_hash FROM u
 expect("passwords are stored scrambled, never as typed", "a-long-test-password" not in pw_row[0] and pw_row[0].startswith("scrypt"))
 
 r = post(host, "/inventory/new", {
-    "artist": "Laila Haddad", "src_artist": "paperwork", "title": "Blue Courtyard", "src_title": "paperwork",
-    "year": "", "src_year": "unknown", "medium": "Oil on canvas", "src_medium": "memory", "size": "91 × 61 cm",
-    "src_size": "paperwork", "acquired": "", "src_acquired": "unknown", "notes": "It hangs in the hallway.", "visibility": "private",
+    "artist": "Laila Haddad", "title": "Blue Courtyard", "year": "", "visibility": "public",
+    "comments": "Oil on canvas, 91 × 61 cm. I bought it from a small gallery in Beirut. It hangs in the hallway.",
     "photo": (io.BytesIO(buf.getvalue()), "phone.jpg"), "paperwork": (io.BytesIO(buf.getvalue()), "receipt.jpg")},
     content_type="multipart/form-data")
 con = lawha_db.connect(os.environ["LAWHA_DB"])
 w = con.execute("SELECT * FROM works WHERE owner_id IS NOT NULL").fetchone()
-expect("a work is saved to the inventory", w is not None and w["title"] == "Blue Courtyard")
+expect("a work is saved from a few boxes and one comment", w is not None and w["title"] == "Blue Courtyard")
+expect("the comment is read into medium, size and where it was bought",
+       (w["medium"], w["size"], "Beirut" in w["acquired"]), ("Oil on canvas", "91 × 61 cm", True))
+expect("a year nobody mentioned stays unknown", (w["year"], json.loads(w["sources"])["year"]), ("", "unknown"))
+expect("it isn't shared until the owner checks the details", w["visibility"], "private")
+expect("the owner lands on the 'what LawHa understood' screen", "/edit?review=1&want=public" in r.headers.get("Location", ""))
+post(host, f"/inventory/{w['id']}/edit", {
+    "artist": "Laila Haddad", "src_artist": "paperwork", "title": "Blue Courtyard", "src_title": "paperwork",
+    "year": "", "src_year": "unknown", "medium": "Oil on canvas", "src_medium": "memory", "size": "91 × 61 cm",
+    "src_size": "paperwork", "acquired": "", "src_acquired": "unknown", "notes": "It hangs in the hallway.", "visibility": "private"})
+w = con.execute("SELECT * FROM works WHERE id=?", (w["id"],)).fetchone()
 stored = Image.open(lawha_db.UPLOADS / w["photo_file"])
 expect("the stored photo has no GPS or camera data", len(stored.getexif()), 0)
 wid = w["id"]

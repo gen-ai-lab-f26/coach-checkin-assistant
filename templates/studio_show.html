@@ -53,7 +53,7 @@
       <select name="work_id" style="flex:1">{% for w in mine %}<option value="{{ w.id }}">{{ w.title or 'Untitled' }} — {{ w.artist_name or 'Artist unknown' }}</option>{% endfor %}</select>
       <button>Add</button>
     </form>
-    {% else %}<p class="small muted">Nothing left to add. <a href="{{ url_for('work_form') }}">Add a work to your inventory</a> first.</p>{% endif %}
+    {% else %}<p class="small muted">Nothing left to add. <a href="{{ url_for('work_new') }}">Add a work to your inventory</a> first.</p>{% endif %}
   </div>
 
   {% if role == 'host' %}

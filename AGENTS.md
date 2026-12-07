@@ -11,6 +11,7 @@ Your agent reads this file first. Keep it short and current.
   - `guardrails.py`: the checks on the AI
   - `core.py`: the prompt and model call
   - `matching.py`: For You recommendations, and the checks on their reasons
+  - `extract.py`: reads the owner's comments into facts, keeping only what they actually said
   - `privacy.py`: photo cleaning
   - `db.py`: the schema and sample content
 - **Product Page:** `docs/index.md`. Fill it only with facts from `INTENT.md` and `TEST_LOG.md`, and leave a [bracket] wherever the team has no answer yet.
@@ -19,7 +20,7 @@ Your agent reads this file first. Keep it short and current.
 
 - **Install:** `python -m venv .venv`, then `pip install -r requirements.txt`, then copy `.env.example` to `.env`
 - **Run:** `python app.py`, then open http://127.0.0.1:5000 (set `MOCK=1` in `.env` to run without an API key)
-- **Check:** `python check.py` (68 checks, free) · `python cost_check.py sample_collection.json --runs 10` (spends credit)
+- **Check:** `python check.py` (75 checks, free) · `python cost_check.py sample_collection.json --runs 10` (spends credit)
 
 ## Rules
 

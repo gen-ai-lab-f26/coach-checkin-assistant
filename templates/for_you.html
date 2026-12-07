@@ -13,7 +13,7 @@
 <div class="panel" style="max-width:760px">
   <p class="kicker">What LawHa is going on</p>
   {% if me_text %}<p class="serif small" style="white-space:pre-line;margin:0 0 12px">{{ me_text }}</p>
-  {% else %}<p class="small">Nothing yet. <a href="{{ url_for('profile') }}">Say what you're into</a> or <a href="{{ url_for('work_form') }}">add a work</a>.</p>{% endif %}
+  {% else %}<p class="small">Nothing yet. <a href="{{ url_for('profile') }}">Say what you're into</a> or <a href="{{ url_for('work_new') }}">add a work</a>.</p>{% endif %}
   <form method="post" action="{{ url_for('for_you_refresh') }}" class="row">{{ csrf() }}
     <button type="submit" {{ 'disabled' if not me_text }}>{{ 'Refresh' if result else 'Show me' }}</button>
     <a class="small" href="{{ url_for('profile') }}">Edit what you're into</a>

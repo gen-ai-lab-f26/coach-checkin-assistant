@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
+{% block title %}Add a work · LawHa{% endblock %}{% block mainclass %}narrow{% endblock %}
+{% block content %}
+<p class="kicker">Inventory</p><h1>Add a work</h1>
+<form method="post" enctype="multipart/form-data" class="panel">{{ csrf() }}
+  <label for="photo">Photo of the work</label>
+  <input id="photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp">
+  <label for="title">Title</label>
+  <input id="title" type="text" name="title" value="{{ form.get('title','') }}" placeholder="Leave blank if you don't know">
+  <label for="artist">Artist</label>
+  <input id="artist" type="text" name="artist" value="{{ form.get('artist','') }}" placeholder="Leave blank if you don't know">
+  <label for="year">Year it was made (optional)</label>
+  <input id="year" type="text" name="year" value="{{ form.get('year','') }}" style="max-width:160px">
+  <label for="comments">Tell us about it</label>
+  <textarea id="comments" name="comments" rows="6" placeholder="Write it however you like: what it's made of, its size, where and when you got it, whether you have a receipt or certificate, and why you love it.">{{ form.get('comments','') }}</textarea>
+  <p class="small muted">LawHa reads this and fills in the details for you. It only uses what you wrote, and you check everything on the next screen.</p>
+  <details style="margin:12px 0"><summary class="small">Add a photo of a receipt or certificate (optional)</summary>
+    <input id="paperwork" type="file" name="paperwork" accept="image/jpeg,image/png,image/webp">
+    <p class="small muted">Only you can ever see it.</p>
+  </details>
+  <label>Who can see it</label>
+  <div class="row">
+    <label class="inline"><input type="radio" name="visibility" value="private" checked> Only me</label>
+    <label class="inline"><input type="radio" name="visibility" value="public"> Everyone</label>
+  </div>
+  <p class="small muted">Location and camera details are removed from photos before they're saved.</p>
+  <p class="row" style="margin-top:20px"><button type="submit">Next: check the details</button><a class="button quiet" href="{{ url_for('inventory') }}">Cancel</a></p>
+</form>
+{% endblock %}

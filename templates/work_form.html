@@ -1,7 +1,11 @@
 {% extends "base.html" %}{% from "_macros.html" import csrf with context %}
 {% block title %}{{ 'Edit work' if w else 'Add a work' }} · LawHa{% endblock %}{% block mainclass %}narrow{% endblock %}
 {% block content %}
-<p class="kicker">Inventory</p><h1>{{ 'Edit work' if w else 'Add a work' }}</h1>
+<p class="kicker">Inventory</p>
+{% if review %}
+<h1>Here's what LawHa understood</h1>
+<p class="muted">Fix anything that's wrong, choose where each detail comes from, then save. {% if want == 'public' %}It's shared with everyone only after you save.{% endif %}</p>
+{% else %}<h1>Edit work</h1>{% endif %}
 <form method="post" enctype="multipart/form-data" class="panel">{{ csrf() }}
   <div class="two">
     <div><label for="photo">Photo of the work</label>
@@ -15,18 +19,18 @@
   {% for name, label in FIELD_LABELS.items() %}
   {% set f = facts[name] if facts else {'value': form.get(name, ''), 'source': form.get('src_' + name, 'memory')} %}
   <div class="fact">
-    <label for="f_{{ name }}">{{ label }}</label>
+    <label for="f_{{ name }}">{{ label }}{% if name in filled %} <span class="badge">from your words</span>{% endif %}</label>
     <input id="f_{{ name }}" type="text" name="{{ name }}" value="{{ f.value }}">
     <select name="src_{{ name }}" aria-label="Where this comes from">{% for k, v in SOURCES.items() %}<option value="{{ k }}" {{ 'selected' if (f.source if f.value else ('memory' if not facts else 'unknown')) == k }}>{{ v }}</option>{% endfor %}</select>
   </div>
   {% endfor %}
-  <label for="notes">Anything you'd like a label to mention</label>
+  <label for="notes">What you told us about it</label>
   <textarea id="notes" name="notes" placeholder="Where it hangs, why you chose it, who it reminds you of">{{ w.notes if w else form.get('notes','') }}</textarea>
   <label>Who can see it</label>
   <div class="row">
-    <label class="inline"><input type="radio" name="visibility" value="private" {{ 'checked' if not w or w.visibility == 'private' }}> Only me (and co-hosts of shows I put it in)</label>
-    <label class="inline"><input type="radio" name="visibility" value="public" {{ 'checked' if w and w.visibility == 'public' }}> Everyone, in Artworks</label>
+    <label class="inline"><input type="radio" name="visibility" value="private" {{ 'checked' if (want == 'private') or (not want and (not w or w.visibility == 'private')) }}> Only me (and co-hosts of shows I put it in)</label>
+    <label class="inline"><input type="radio" name="visibility" value="public" {{ 'checked' if (want == 'public') or (not want and w and w.visibility == 'public') }}> Everyone, in Artworks</label>
   </div>
-  <p class="row" style="margin-top:20px"><button type="submit">Save</button><a class="button quiet" href="{{ url_for('inventory') }}">Cancel</a></p>
+  <p class="row" style="margin-top:20px"><button type="submit">{{ 'Looks right, save' if review else 'Save' }}</button><a class="button quiet" href="{{ url_for('inventory') }}">Cancel</a></p>
 </form>
 {% endblock %}

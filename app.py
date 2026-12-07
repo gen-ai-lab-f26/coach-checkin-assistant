@@ -26,6 +26,7 @@ from flask import (Flask, abort, flash, g, redirect, render_template, request, s
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import db
+import extract
 import matching
 from core import call_model
 from guardrails import FACT_FIELDS, check, facts_line, find_flags, input_corpus, ready_to_publish
@@ -483,6 +484,40 @@ def own_work(work_id):
 
 
 @server.route("/inventory/new", methods=["GET", "POST"])
+@login_required
+def work_new():
+    """The quick way in: a few boxes and one comment box. The AI reads the comment, code keeps only
+    what's really in it, and the owner checks everything on the review screen before sharing."""
+    if request.method == "POST":
+        f = request.form
+        try:
+            photo = save_upload(request.files["photo"]) if request.files.get("photo") and request.files["photo"].filename else None
+            papers = save_upload(request.files["paperwork"]) if request.files.get("paperwork") and request.files["paperwork"].filename else None
+        except PhotoError as e:
+            flash(str(e))
+            return render_template("work_new.html", form=f), 400
+        comments = f.get("comments", "").strip()[:2000]
+        read = extract.read_comments(comments)
+        values = {n: "" for n in FACT_FIELDS}
+        values.update({"title": f.get("title", "").strip()[:200], "artist": f.get("artist", "").strip()[:200],
+                       "year": f.get("year", "").strip()[:20]})
+        filled = []
+        for name, val in read["facts"].items():
+            if name in values and not values[name]:
+                values[name] = val
+                filled.append(name)
+        sources = {n: ("memory" if values[n] else "unknown") for n in FACT_FIELDS}
+        con = get_db()
+        cols = [COLUMN[n] for n in FACT_FIELDS]
+        cur = con.execute(f"INSERT INTO works (owner_id, {', '.join(cols)}, sources, notes, visibility, photo_file, paperwork_file)"
+                          f" VALUES (?{', ?' * len(cols)}, ?, ?, 'private', ?, ?)",
+                          [current_user()["id"]] + [values[n] for n in FACT_FIELDS] + [json.dumps(sources), comments, photo, papers])
+        con.commit()
+        want = "public" if f.get("visibility") == "public" else "private"
+        return redirect(url_for("work_form", work_id=cur.lastrowid, review=1, want=want, filled=",".join(filled)))
+    return render_template("work_new.html", form={})
+
+
 @server.route("/inventory/<int:work_id>/edit", methods=["GET", "POST"])
 @login_required
 def work_form(work_id=None):
@@ -525,7 +560,11 @@ def work_form(work_id=None):
         con.commit()
         flash("Saved to your inventory.")
         return redirect(url_for("inventory"))
-    return render_template("work_form.html", w=w, form={}, facts=work_facts(w) if w else None)
+    review = request.args.get("review") == "1"
+    filled = [x for x in request.args.get("filled", "").split(",") if x in FIELD_LABELS]
+    want = request.args.get("want") if request.args.get("want") in ("public", "private") else None
+    return render_template("work_form.html", w=w, form={}, facts=work_facts(w) if w else None,
+                           review=review, filled=filled, want=want)
 
 
 @server.post("/inventory/<int:work_id>/delete")
