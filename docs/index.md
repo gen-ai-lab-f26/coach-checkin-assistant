@@ -119,7 +119,6 @@ Our automatic checks (`python check.py`, 66 checks, free to run) cover the guard
 
 ## Who did what
 
-- **Safi:** the LawHa idea and product direction, the brief (INTENT.md), the product page and the build of the gallery.
-- **Mickaylaa:** built and tested our first prototype, the coach check-in assistant, and owns testing for LawHa: the baseline comparison, the structured checks and the outside testers in TEST_LOG.md.
+- **Mickaylaa:** built and tested our first prototype, the coach check-in assistant, and owns testing for LawHa: the baseline comparison, the structured checks, the outside tester, the slides and the 90-second demo video.
 
 Models and tools used: OpenRouter (Claude Sonnet and GPT-4o mini for labels), Claude Code for building, Python, Flask, SQLite and Pillow.
