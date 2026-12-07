@@ -5,6 +5,7 @@
 <h1>{{ a.name }}</h1>
 {% if a.location %}<p class="muted">{{ a.location }}</p>{% endif %}
 {% if a.bio %}<p class="lede" style="margin-top:16px">{{ a.bio }}</p>{% endif %}
+{% if a.audience %}<div class="panel" style="max-width:760px"><p class="kicker">Who they're hoping to reach</p><p class="serif" style="margin:0">{{ a.audience }}</p></div>{% endif %}
 <section class="section">
   <div class="section-head"><h2>Works</h2></div>
   {% if works %}<div class="grid">{% for w in works %}{{ work_card(w) }}{% endfor %}</div>{% else %}<p class="muted">No public works yet.</p>{% endif %}

@@ -11,6 +11,7 @@
   <a class="logo" href="{{ url_for('home') }}">LawHa</a>
   <nav class="tabs">
     {% set ep = request.endpoint or '' %}
+    <a href="{{ url_for('for_you') }}" class="{{ 'on' if ep.startswith('for_you') }}">For You</a>
     <a href="{{ url_for('artworks') }}" class="{{ 'on' if ep.startswith('artwork') }}">Artworks</a>
     <a href="{{ url_for('artists') }}" class="{{ 'on' if ep.startswith('artist') }}">Artists</a>
     <a href="{{ url_for('viewing') }}" class="{{ 'on' if ep in ('viewing','show_public','show_link') }}">Viewing</a>

@@ -1,6 +1,6 @@
 # LawHa
 
-> **One line:** a home for the art you own: keep a careful record of your works, put together online shows with honest labels, and work on them with galleries, artists and other collectors.
+> **One line:** LawHa helps young collectors discover upcoming artists. The AI learns what each collector is into and recommends pieces, new works and online exhibitions they'll care about, and helps artists find other artists to work with. Collectors also keep an honest record of what they own and put together online shows.
 
 - **Team:** Safi and Mickaylaa
 - **Product Page:** https://gen-ai-lab-f26.github.io/coach-checkin-assistant/
@@ -38,7 +38,7 @@ Then open http://127.0.0.1:5000. Browse without an account, or click **Join** to
 python check.py
 ```
 
-Runs 56 free checks: the label guardrails, the prompt-injection test, the sharing lock, photo cleaning, sign-in, and who can see what. It uses a throwaway database, so it never touches your real one.
+Runs 66 free checks: the label guardrails, the prompt-injection test, the sharing lock, photo cleaning, sign-in, recommendations, and who can see what. It uses a throwaway database, so it never touches your real one.
 
 `python cost_check.py sample_collection.json --tier cheap --runs 10` drafts the same show ten times and reports the cost. This one spends real credit.
 
@@ -46,7 +46,8 @@ Runs 56 free checks: the label guardrails, the prompt-injection test, the sharin
 
 | File | What it's for |
 | --- | --- |
-| `app.py` | The web app: pages, accounts, inventory, studio, inner circle |
+| `app.py` | The web app: pages, accounts, For You, inventory, studio, inner circle |
+| `matching.py` | For You recommendations, and the checks on the AI's reasons |
 | `guardrails.py` | Code that checks the AI: facts line, unknowns, red flags, the sharing lock |
 | `core.py` | The prompt and the AI call (OpenRouter, private providers only) |
 | `privacy.py` | Cleans photos: removes location and camera details, checks type and size |

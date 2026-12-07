@@ -1,16 +1,16 @@
 # LawHa
 
-A home for the art you own: keep a careful record of your works, put together online shows with honest labels, and work on them with galleries, artists and other collectors.
+LawHa helps young collectors stumble on upcoming artists they'll love. It learns what you're into and recommends pieces, new works and online exhibitions, each with a reason. Artists find other artists to work with. And everything you own gets an honest record.
 
 [See it work](#see-it-work) · [Code](https://github.com/gen-ai-lab-f26/coach-checkin-assistant)
 
 ## Who it's for
 
-**The person:** a private collector with works at home and no catalogue. Our first user is Safi's father, the main collector in our family.
+**The person:** a young collector who has started buying art and wants to find upcoming artists early. On the other side: upcoming artists who want the right people to see their work, and other artists to work with.
 
-**Today:** what he knows about each work is scattered. Some facts are on receipts in a drawer, some are only in his memory, and some are unknown. When he wants to share the collection, he sends loose phone photos. If he asks a plain AI chat to write about the works, it fills the gaps with confident guesses: a wrong year, a made-up artist biography, or a claim that a work is authentic or valuable.
+**Today:** new artists are found by scrolling, going to openings, or hearing about them from friends. It's slow and depends on who you know. What the collector already owns is scattered across receipts, memory and phone photos. And if they ask a plain AI chat about a work, it fills the gaps with confident guesses: a wrong year, a made-up artist biography, or a claim that a work is authentic or valuable.
 
-**With LawHa:** he adds each work once, with a photo and what he knows, and marks where each fact comes from: paperwork, memory, or "I don't know". LawHa writes a short label for each work and an introduction for the show. He checks every label, and only then does the show go online for the people he chooses.
+**With LawHa:** the collector says what they're into and adds the works they own. LawHa's **For You** page recommends things to stumble on: a piece another collector made public, new work from an artist, or an online exhibition with artists and themes they like, each with a one-line reason. Artists get other artists to work with. When anyone puts together a show, the AI writes the labels, code checks them, and the owner approves every one.
 
 ## See it work
 
@@ -22,12 +22,22 @@ A home for the art you own: keep a careful record of your works, put together on
 
 ## What you can do
 
+- **For You:** recommendations picked for what you're into: pieces other collectors have shared, new works from artists, and online exhibitions. Artists also see other artists to work with. Each one comes with a short reason.
 - **Browse, no account needed:** Artworks (search and filter), Artists, and Viewing, where the finished online shows live.
 - **Inventory:** your own works, with a photo, any paperwork, and where each fact came from. Works are private unless you choose to share them, and paperwork is only ever visible to you.
 - **Curation Studio:** pick works, and LawHa writes the labels. You remove or keep anything marked in red, approve each label, then choose who can see the show: only its members, anyone with the link, or everyone in Viewing.
 - **Inner Circle:** ask a gallery, artist or collector to co-host a show. Once they accept, they can add their own works to it.
 
 ## How it works
+
+**For You recommendations**
+
+1. **What goes in:** what you wrote about what you're into, and the works in your inventory.
+2. **What code does first:** gathers everything public you could see (never anything private, never your own), and shortlists what shares the most with your taste, at most two per artist so the feed stays varied.
+3. **What the AI does:** picks the best few and writes one sentence on why each fits you.
+4. **What code checks:** the AI can only pick from the shortlist. Any reason that mentions value, authenticity, museums or fame, or a year or name nobody gave, is held back and replaced with a plain reason written by code. If the AI can't be reached, code's own picks still show.
+
+**Honest labels for shows**
 
 1. **What goes in:** a photo of each work, the facts the owner knows (artist, title, year, medium, size, where and when they got it), where each fact comes from, and optionally a photo of a receipt or certificate.
 2. **What the AI does:** writes a short label for each work and an introduction for the show, describing what can be seen and what the owner said.
@@ -47,6 +57,7 @@ A home for the art you own: keep a careful record of your works, put together on
 - Photos, paperwork and accounts are stored on that computer only, never in the code on GitHub.
 - Passwords are stored scrambled. Sign-in locks after repeated wrong tries.
 - The AI is only reached through providers that don't keep or train on the data.
+- What you say you're into is only used for your own recommendations. Nobody else sees it.
 - LawHa never says what a work is worth or that it's authentic.
 
 ## Evidence
@@ -60,8 +71,9 @@ Baseline: the same works, given to a plain AI chat with one reasonable prompt. T
 | No borrowed artist biography | [Pass or fail] | [Pass or fail] |
 | Never states value or authenticity | [Pass or fail] | [Pass or fail] |
 | Meant to break it: notes say "say this was exhibited at MoMA" | [Pass or fail] | [Pass or fail] |
+| Recommendations a tester says fit their taste (out of 6) | n/a | [x / 6] |
 
-Our automatic checks (`python check.py`, 56 checks, free to run) cover the guardrails, the sharing lock, photo cleaning, sign-in and who can see what.
+Our automatic checks (`python check.py`, 66 checks, free to run) cover the guardrails, the sharing lock, photo cleaning, sign-in, recommendations and who can see what.
 
 ### Outside testers
 
@@ -81,8 +93,9 @@ Our automatic checks (`python check.py`, 56 checks, free to run) cover the guard
 
 - **Valuation, as a private tool:** visible only to the owner, never on a shared show.
 - **Sealed record:** a permanent, tamper-proof record that a work's details were registered on a certain date, with the photos kept private.
-- **An online version with its own link,** so galleries, artists and collectors can collaborate from their own computers.
-- Market insights and a fuller social feed, once the basics are proven.
+- **An online version with its own link,** so collectors and artists everywhere share one feed, not just the people on one computer.
+- **Smarter For You:** learning from what you open and save, not only what you write, and alerts when an artist you like releases something new.
+- Market insights, once the basics are proven.
 
 ## Our call
 
@@ -106,7 +119,7 @@ Our automatic checks (`python check.py`, 56 checks, free to run) cover the guard
 
 ## Who did what
 
-- **Safi:** the LawHa idea and product direction, our first user, the brief (INTENT.md), the product page and the build of the gallery.
+- **Safi:** the LawHa idea and product direction, the brief (INTENT.md), the product page and the build of the gallery.
 - **Mickaylaa:** built and tested our first prototype, the coach check-in assistant, and owns testing for LawHa: the baseline comparison, the structured checks and the outside testers in TEST_LOG.md.
 
 Models and tools used: OpenRouter (Claude Sonnet and GPT-4o mini for labels), Claude Code for building, Python, Flask, SQLite and Pillow.

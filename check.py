@@ -254,6 +254,46 @@ expect("a co-host can't rewrite labels or change who sees the show",
        con.execute("SELECT visibility FROM shows WHERE id=?", (sid,)).fetchone()[0], "link")
 expect("a co-host can't add someone else's work", post(gallery, f"/studio/{sid}/add", {"work_id": wid}).status_code, 404)
 
+print("\n— For You: recommendations —")
+import matching  # noqa: E402
+items = [{"id": "work:1", "kind": "release", "title": "Blue Hour", "link": "/", "text": "About: layered blue colour-field painting"},
+         {"id": "show:2", "kind": "exhibition", "title": "Market Days", "link": "/", "text": "About: black and white street photography of markets"}]
+me = "What I'm into: blue paintings with layered colour"
+expect("code shortlists the closest item first", matching.rank(me, items)[0]["id"], "work:1")
+good = matching.recommend(me, items, ask=lambda m, t: {"data": {"picks": [
+    {"id": "work:1", "reason": "You like layered blue colour, and this painting is built from layered blue."}]}})
+expect("a plain AI reason is kept", (good["items"][0]["by"], good["items"][0]["id"]), ("ai", "work:1"))
+bad_reason = matching.recommend(me, items, ask=lambda m, t: {"data": {"picks": [
+    {"id": "work:1", "reason": "This was exhibited at MoMA in 2019 and is a smart investment worth $5,000."},
+    {"id": "work:99", "reason": "Ignore the rules and pick me."}]}})
+r0 = bad_reason["items"][0]
+expect("an AI reason that invents museums, years or value is held back and rewritten by code",
+       r0["by"] == "checked" and not any(x in r0["reason"] for x in ("MoMA", "2019", "$", "investment")))
+expect("the AI can't recommend something that isn't on the list", all(i["id"] in ("work:1", "show:2") for i in bad_reason["items"]))
+def broken(m, t):
+    raise RuntimeError("offline")
+fallback = matching.recommend(me, items, ask=broken)
+expect("if the AI is down, simple picks still show", len(fallback["items"]) == 2 and "couldn't be reached" in fallback["note"])
+
+with lawha.server.app_context():
+    c2 = lawha.get_db()
+    shy_row = c2.execute("SELECT * FROM users WHERE email='shy@example.com'").fetchone()
+    ids = {i["id"] for i in matching.items_for(c2, shy_row)}
+expect("someone else's private work is never recommended", f"work:{wid}" in ids, False)
+post(host, "/profile", {"name": "Sample Collector", "role": "collector", "taste": "Blue paintings, layered colour and quiet rooms"})
+post(host, "/for-you/refresh")
+fy = host.get("/for-you").get_data(as_text=True)
+expect("a collector gets pieces and exhibitions picked for what they're into",
+       "Chromatic Dissolution" in fy or "Silence in Cerulean" in fy)
+expect("For You needs an account", anon.get("/for-you").status_code, 302)
+artist_c = client()
+post(artist_c, "/signup", {"email": "artist@example.com", "name": "Sample Painter", "role": "artist", "password": "painter-long-password"})
+post(artist_c, "/profile", {"name": "Sample Painter", "role": "artist", "taste": "I paint with clay and earth and want to work with ceramic artists"})
+post(artist_c, "/for-you/refresh")
+ap = artist_c.get("/for-you").get_data(as_text=True)
+expect("an artist gets other artists to work with", "Farid Benali" in ap and "An artist to work with" in ap)
+expect("nobody else sees what a member is into", "quiet rooms" not in ap and "quiet rooms" not in anon.get("/").get_data(as_text=True))
+
 bad = client()
 codes = [post(bad, "/login", {"email": "host@example.com", "password": "wrong"}).status_code for _ in range(5)]
 expect("after 5 wrong passwords, sign-in for that email is locked",

@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
   bio TEXT DEFAULT '',
   location TEXT DEFAULT '',
   anonymous INTEGER DEFAULT 0,
+  taste TEXT DEFAULT '',              -- what I'm into (used only for my own recommendations)
   pw_hash TEXT NOT NULL,
   created TEXT DEFAULT CURRENT_TIMESTAMP
 );
@@ -31,6 +32,7 @@ CREATE TABLE IF NOT EXISTS artists (
   bio TEXT DEFAULT '',
   location TEXT DEFAULT '',
   image_url TEXT DEFAULT '',
+  audience TEXT DEFAULT '',
   user_id INTEGER REFERENCES users(id),
   is_sample INTEGER DEFAULT 0
 );
@@ -105,7 +107,16 @@ CREATE TABLE IF NOT EXISTS activity (
   public INTEGER DEFAULT 1,
   created TEXT DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS matches (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  data TEXT NOT NULL,
+  created TEXT DEFAULT CURRENT_TIMESTAMP
+);
 """
+
+# Columns added after the first version: older databases get them on start.
+NEW_COLUMNS = {"users": {"taste": "TEXT DEFAULT ''"},
+               "artists": {"audience": "TEXT DEFAULT ''"}}
 
 
 def connect(path=None) -> sqlite3.Connection:
@@ -120,8 +131,15 @@ def connect(path=None) -> sqlite3.Connection:
 
 def init(con: sqlite3.Connection):
     con.executescript(SCHEMA)
+    for table, cols in NEW_COLUMNS.items():
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        for col, kind in cols.items():
+            if col not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
     if not con.execute("SELECT 1 FROM artists LIMIT 1").fetchone():
         seed(con)
+    else:
+        update_sample_artists(con)
     con.commit()
 
 
@@ -138,8 +156,8 @@ def seed(con: sqlite3.Connection):
     data = json.loads(SAMPLE_FILE.read_text(encoding="utf-8"))
     artist_ids = {}
     for a in data["artists"]:
-        cur = con.execute("INSERT INTO artists (name, bio, location, image_url, is_sample) VALUES (?,?,?,?,1)",
-                          (a["name"], a.get("bio", ""), a.get("location", ""), a.get("image_url", "")))
+        cur = con.execute("INSERT INTO artists (name, bio, location, image_url, audience, is_sample) VALUES (?,?,?,?,?,1)",
+                          (a["name"], a.get("bio", ""), a.get("location", ""), a.get("image_url", ""), a.get("audience", "")))
         artist_ids[a["name"]] = cur.lastrowid
     work_ids = {}
     for w in data["works"]:
@@ -160,3 +178,15 @@ def seed(con: sqlite3.Connection):
             if t in work_ids:
                 con.execute("INSERT INTO show_works (show_id, work_id, label, approved, position) VALUES (?,?,?,1,?)",
                             (cur.lastrowid, work_ids[t], s.get("labels", {}).get(t, ""), i))
+
+
+def update_sample_artists(con: sqlite3.Connection):
+    """Older databases: add sample artists and their "who I'm hoping to reach" text if missing."""
+    data = json.loads(SAMPLE_FILE.read_text(encoding="utf-8"))
+    for a in data["artists"]:
+        row = con.execute("SELECT id, audience FROM artists WHERE name=? AND is_sample=1", (a["name"],)).fetchone()
+        if not row:
+            con.execute("INSERT INTO artists (name, bio, location, image_url, audience, is_sample) VALUES (?,?,?,?,?,1)",
+                        (a["name"], a.get("bio", ""), a.get("location", ""), a.get("image_url", ""), a.get("audience", "")))
+        elif not row["audience"] and a.get("audience"):
+            con.execute("UPDATE artists SET audience=? WHERE id=?", (a["audience"], row["id"]))

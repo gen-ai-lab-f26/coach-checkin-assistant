@@ -5,19 +5,36 @@
       "name": "Yara Al-Safi",
       "location": "London and Riyadh",
       "bio": "Sample artist (fictional). Paints layered, quiet colour-field canvases about heritage, diaspora and distance, built up from many thin glazes.",
-      "image_url": "https://images.unsplash.com/photo-1578301978162-7aae4d755744?auto=format&fit=crop&q=80&w=800"
+      "image_url": "https://images.unsplash.com/photo-1578301978162-7aae4d755744?auto=format&fit=crop&q=80&w=800",
+      "audience": "Young collectors who like slow, quiet colour, blue and layered surfaces, and who want a work that changes with the light at home."
     },
     {
       "name": "Nour Osman",
       "location": "Marrakech",
       "bio": "Sample artist (fictional). Works across mapping, photography and materials such as earth and plant-dyed paper, tracing journeys and borders.",
-      "image_url": "https://images.unsplash.com/photo-1604871000636-074fa5117945?auto=format&fit=crop&q=80&w=800"
+      "image_url": "https://images.unsplash.com/photo-1604871000636-074fa5117945?auto=format&fit=crop&q=80&w=800",
+      "audience": "Collectors starting out who care about maps, travel, borders and photography, and who like paper and earth as materials."
     },
     {
       "name": "Farid Benali",
       "location": "Marrakech",
       "bio": "Sample artist (fictional). Makes simple ceramic vessels in terracotta and slip.",
-      "image_url": "https://images.unsplash.com/photo-1549490349-8643362247b5?auto=format&fit=crop&q=80&w=800"
+      "image_url": "https://images.unsplash.com/photo-1549490349-8643362247b5?auto=format&fit=crop&q=80&w=800",
+      "audience": "First-time collectors who want something handmade for everyday life: clay, terracotta and simple vessels."
+    },
+    {
+      "name": "Maya Okafor",
+      "location": "Brooklyn",
+      "bio": "Sample artist (fictional). Makes small, bright screen prints and risograph editions about friendship, music and city nights.",
+      "audience": "Students and young collectors buying their first prints, who like bold colour, music and small editions they can afford to start with.",
+      "image_url": ""
+    },
+    {
+      "name": "Tomas Reyes",
+      "location": "Mexico City",
+      "bio": "Sample artist (fictional). Takes black and white street photographs of markets, families and daily work.",
+      "audience": "Young collectors interested in photography, documentary and everyday life, who want to follow one photographer over many years.",
+      "image_url": ""
     }
   ],
   "works": [

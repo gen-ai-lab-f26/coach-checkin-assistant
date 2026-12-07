@@ -26,6 +26,7 @@ from flask import (Flask, abort, flash, g, redirect, render_template, request, s
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import db
+import matching
 from core import call_model
 from guardrails import FACT_FIELDS, check, facts_line, find_flags, input_corpus, ready_to_publish
 from privacy import PhotoError, clean_photo
@@ -426,13 +427,42 @@ def profile():
     if request.method == "POST":
         f = request.form
         role = f.get("role") if f.get("role") in ROLES else u["role"]
-        get_db().execute("UPDATE users SET name=?, role=?, bio=?, location=?, anonymous=? WHERE id=?",
+        get_db().execute("UPDATE users SET name=?, role=?, bio=?, location=?, anonymous=?, taste=? WHERE id=?",
                          (f.get("name", "").strip() or u["name"], role, f.get("bio", "").strip()[:1000],
-                          f.get("location", "").strip()[:120], 1 if f.get("anonymous") else 0, u["id"]))
+                          f.get("location", "").strip()[:120], 1 if f.get("anonymous") else 0,
+                          f.get("taste", "").strip()[:1000], u["id"]))
+        if role == "artist" and not get_db().execute("SELECT 1 FROM artists WHERE user_id=?", (u["id"],)).fetchone():
+            get_db().execute("INSERT INTO artists (name, user_id) VALUES (?,?)", (u["name"], u["id"]))
         get_db().commit()
         flash("Saved.")
         return redirect(url_for("profile"))
     return render_template("profile.html", u=u)
+
+
+# ---------- for you: recommendations ----------
+
+@server.get("/for-you")
+@login_required
+def for_you():
+    u = current_user()
+    result, when = matching.load(get_db(), u["id"])
+    return render_template("for_you.html", u=u, me_text=matching.member_text(get_db(), u), result=result, when=when,
+                           KINDS=matching.KINDS)
+
+
+@server.post("/for-you/refresh")
+@login_required
+def for_you_refresh():
+    u = current_user()
+    me_text = matching.member_text(get_db(), u)
+    if not me_text.strip():
+        flash("Tell us a little first: say what you're into, or add a work.")
+        return redirect(url_for("profile"))
+    result = matching.recommend(me_text, matching.items_for(get_db(), u), tier=request.form.get("tier", "cheap"))
+    matching.save(get_db(), u["id"], result)
+    if result.get("note"):
+        flash(result["note"])
+    return redirect(url_for("for_you"))
 
 
 # ---------- inventory: your own works ----------

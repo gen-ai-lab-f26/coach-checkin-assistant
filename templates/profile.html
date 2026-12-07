@@ -8,6 +8,15 @@
   <div class="row">{% for k, v in ROLES.items() %}<label class="inline"><input type="radio" name="role" value="{{ k }}" {{ 'checked' if u.role == k }}> {{ v }}</label>{% endfor %}</div>
   <label for="location">Where you're based (optional)</label><input id="location" type="text" name="location" value="{{ u.location }}">
   <label for="bio">About you (optional)</label><textarea id="bio" name="bio">{{ u.bio }}</textarea>
+  <h3 style="margin-top:28px">For you</h3>
+  {% if u.role == 'artist' %}
+  <label for="taste">What you make, and the artists or people you'd like to connect with</label>
+  <textarea id="taste" name="taste" placeholder="For example: I make small prints about music. I'd like to work with photographers and reach students buying their first art.">{{ u.taste }}</textarea>
+  {% else %}
+  <label for="taste">What you're into</label>
+  <textarea id="taste" name="taste" placeholder="For example: small prints, bold colour, photography of cities, work about home and family">{{ u.taste }}</textarea>
+  {% endif %}
+  <p class="small muted">LawHa uses this, and the works in your inventory, only to pick recommendations for you. Nobody else sees it.</p>
   <label class="inline" style="margin-top:16px"><input type="checkbox" name="anonymous" {{ 'checked' if u.anonymous }}> Keep my name private. Others see "A private member", and people can't find me in the Inner Circle.</label>
   <p><button type="submit">Save</button></p>
 </form>

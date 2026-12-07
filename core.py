@@ -103,15 +103,20 @@ def call_model(show: dict, tier: str = "cheap") -> dict:
     if os.environ.get("MOCK") == "1":
         return _mock(show)
 
+    return post_json(build_messages(show), tier)
+
+
+def post_json(messages: list, tier: str = "cheap", temperature: float = 0.3) -> dict:
+    """Sends messages to OpenRouter (private providers only) and parses the JSON answer.
+    Returns {"data", "model", "cost", "tokens", "seconds"}."""
     key = os.environ.get("OPENROUTER_API_KEY", "")
     if not key or "replace-with" in key:
         raise RuntimeError("No OPENROUTER_API_KEY in .env (or set MOCK=1 to try the UI).")
-
     model = MODELS.get(tier, tier)
     payload = {
         "model": model,
-        "messages": build_messages(show),
-        "temperature": 0.3,
+        "messages": messages,
+        "temperature": temperature,
         "response_format": {"type": "json_object"},
         "usage": {"include": True},  # asks OpenRouter to return the $ cost
         # Privacy: only route to AI providers that don't store prompts or train on them.
