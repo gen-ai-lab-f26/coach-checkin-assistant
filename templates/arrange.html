@@ -2,7 +2,7 @@
 {% block title %}Arrange · LawHa{% endblock %}
 {% block content %}
 <p class="kicker">My collection</p><h1 style="margin-top:0">Arrange</h1>
-<p class="muted">Lay out your collection the way you'd hang it: pick a size for each work, move works with the arrows, and choose the background. Others see your shared works this way on your page.</p>
+<p class="muted">Lay out your collection the way you'd hang it: pick a size for each work, move works with the arrows, and choose the background. Only works you share with everyone are here, and others see them this way on your page.</p>
 <form method="post" id="arrange">{{ csrf() }}
   <div class="panel look">
     <p class="kicker" style="margin-top:0">Background</p>
@@ -27,7 +27,7 @@
     </div>
     {% endfor %}
   </div>
-  <div class="row" style="margin-top:16px"><button type="submit">Save layout</button><a class="button quiet" href="{{ url_for('inventory') }}">Cancel</a></div>
+  <div class="row" style="margin-top:16px"><button type="submit">Save layout</button><a class="button quiet" href="{{ url_for('collection') }}">Cancel</a></div>
 </form>
 <script>
 (function () {

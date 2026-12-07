@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import csrf with context %}
 {% block title %}Add a work · LawHa{% endblock %}{% block mainclass %}narrow{% endblock %}
 {% block content %}
-<p class="kicker">My collection</p><h1>Add a work</h1>
+<p class="kicker">Inventory</p><h1>Add a work</h1>
 <p class="muted">Start with a photo. LawHa fills in a first guess for anything you leave blank, marked as a guess, and you check it all on the next screen.</p>
 <form method="post" enctype="multipart/form-data" class="panel">{{ csrf() }}
   <label for="photo">Photo of the work</label>

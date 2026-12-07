@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import csrf with context %}
 {% block title %}{{ 'Edit work' if w else 'Add a work' }} · LawHa{% endblock %}{% block mainclass %}narrow{% endblock %}
 {% block content %}
-<p class="kicker">My collection</p>
+<p class="kicker">Inventory</p>
 {% if review %}
 <h1>Here's what LawHa understood</h1>
 <p class="muted">Fix anything that's wrong, choose where each detail comes from, then save. {% if want == 'public' %}It's shared with everyone only after you save.{% endif %}</p>

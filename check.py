@@ -590,10 +590,11 @@ own_page = host.get(f"/inventory/{pub}/edit").get_data(as_text=True)
 expect("the owner sees 'About this work' on the work's page", "About this work" in own_page and "Baissour" in own_page)
 expect("nobody else sees it", "Baissour" not in anon.get(f"/artworks/{pub}").get_data(as_text=True)
        and post(gallery, f"/inventory/{pub}/about").status_code == 404)
-coll = host.get("/inventory").get_data(as_text=True)
-expect("My collection shows tiles, with Arrange and Export; the list view keeps the Artworks grid",
-       ('class="tiles' in coll, "Arrange</a>" in coll, "Export</a>" in coll, 'class="grid"' in host.get("/inventory?view=list").get_data(as_text=True)),
-       (True, True, True, True))
+coll = host.get("/collection").get_data(as_text=True)
+inv = host.get("/inventory").get_data(as_text=True)
+expect("My collection shows shared works as tiles with Arrange; Inventory lists every work with Export",
+       ('class="tiles' in coll, "Arrange</a>" in coll, 'class="inv-list"' in inv, "Export</a>" in inv, "Private to you" in inv),
+       (True, True, True, True, True))
 
 print("\n— Collections, artist pages, posts about a work, summaries, export —")
 from io import BytesIO  # noqa: E402
@@ -629,13 +630,50 @@ expect("when the work goes private, its posts and their photos are hidden",
 con.execute("UPDATE works SET visibility='public' WHERE id=?", (pub,)); con.commit()
 post(host, "/inventory/arrange", {"order": [str(pub), str(wid)], f"tile_{pub}": "big", f"tile_{wid}": "nonsense",
                                   "bg": "custom", "bg_custom": "#23362c", "fit": "fill"})
-tl = con.execute("SELECT id, tile, position FROM works WHERE id IN (?,?) ORDER BY position", (pub, wid)).fetchall()
-expect("the owner arranges tiles: order and size saved, odd sizes refused", [(x["id"], x["tile"]) for x in tl], [(pub, "big"), (wid, "small")])
+tl = {x["id"]: (x["tile"], x["position"]) for x in con.execute("SELECT id, tile, position FROM works WHERE id IN (?,?)", (pub, wid))}
+expect("the owner arranges shared works' tiles; private works stay out of My collection", (tl[pub], tl[wid]), (("big", 0), ("small", None)))
 mp = anon.get(f"/members/{hid}").get_data(as_text=True)
 expect("their page shows shared works their way (background, filled tiles), never private ones",
        ("--tile-bg:#23362c" in mp, "tiles fill" in mp, "t-big" in mp, f"/artworks/{wid}" not in mp), (True, True, True, True))
 expect("a bad colour falls back to paper", post(host, "/inventory/arrange", {"bg": "custom", "bg_custom": "red;}"}).status_code == 302
        and "--tile-bg:#f7f4ef" in anon.get(f"/members/{hid}").get_data(as_text=True))
+print("\n— Inventory: private list of every work, arranged your way, can go on your page —")
+inv = host.get("/inventory").get_data(as_text=True)
+expect("Inventory lists every work, shared and private; My collection only shared ones",
+       (f"/inventory/{wid}/edit" in inv, f"/inventory/{pub}/edit" in inv, f"/artworks/{wid}" in host.get("/collection").get_data(as_text=True)),
+       (True, True, False))
+expect("Inventory is private by default: no inventory page, private works stay hidden",
+       (anon.get(f"/members/{hid}/inventory").status_code, anon.get(f"/artworks/{wid}").status_code,
+        "whole inventory" in anon.get(f"/members/{hid}").get_data(as_text=True)), (404, 404, False))
+post(host, "/inventory/look", {"sort": "title", "group": "shared", "view": "grid"})
+inv = host.get("/inventory").get_data(as_text=True)
+expect("the owner picks sort, groups and view, and odd choices are ignored",
+       ("Shared with everyone" in inv, "Only you</h3>" in inv or "Only you <span" in inv, 'class="grid inv-grid"' in inv,
+        post(host, "/inventory/look", {"sort": "drop table"}).status_code == 302 and json.loads(
+            con.execute("SELECT inventory_look FROM users WHERE id=?", (hid,)).fetchone()[0])["sort"]), (True, True, True, "title"))
+post(host, "/inventory/order", {"order": [str(wid), str(pub), "999999"]})
+expect("the owner puts the Inventory in their own order (and only their own works)",
+       ([r["id"] for r in con.execute("SELECT id FROM works WHERE owner_id=? AND inv_position IS NOT NULL ORDER BY inv_position", (hid,))][:2],
+        json.loads(con.execute("SELECT inventory_look FROM users WHERE id=?", (hid,)).fetchone()[0])["sort"]), ([wid, pub], "mine"))
+expect("someone else can't reorder your Inventory",
+       post(gallery, "/inventory/order", {"order": [str(pub)]}).status_code == 302
+       and con.execute("SELECT inv_position FROM works WHERE id=?", (pub,)).fetchone()[0] == 1)
+con.execute("UPDATE works SET notes='Kept in the hall cupboard', acquired='From my uncle in 1999' WHERE id=?", (wid,)); con.commit()
+post(host, "/inventory/public", {"public": "on"})
+mi = anon.get(f"/members/{hid}/inventory").get_data(as_text=True)
+priv_now = con.execute("SELECT * FROM works WHERE id=?", (wid,)).fetchone()
+expect("once on their page, others see every work's basics, never notes, paperwork, how it was got, or the shared/private split",
+       (f"/artworks/{wid}" in mi, anon.get(f"/artworks/{wid}").status_code, "whole inventory" in anon.get(f"/members/{hid}").get_data(as_text=True),
+        "Only you" in mi, "hall cupboard" in mi + (ap := anon.get(f"/artworks/{wid}").get_data(as_text=True)), "my uncle" in mi + ap,
+        anon.get(f"/media/work/{wid}/paperwork").status_code, anon.get(f"/media/work/{wid}/photo").status_code in (200, 404)),
+       (True, 200, True, False, False, False, 404, True))
+post(host, "/inventory/public", {"public": "off"})
+expect("making it private again hides the page and private works", (anon.get(f"/members/{hid}/inventory").status_code,
+       anon.get(f"/artworks/{wid}").status_code), (404, 404))
+expect("a member whose name is private can't put their Inventory on a page",
+       post(shy, "/inventory/public", {"public": "on"}).status_code == 302 and
+       con.execute("SELECT inventory_public FROM users WHERE id=?", (sid_shy,)).fetchone()[0], 0)
+expect("Inventory needs an account", anon.get("/inventory/order").status_code, 302)
 expect("members who keep their name private have no page", anon.get(f"/members/{sid_shy}").status_code, 404)
 expect("someone else can't arrange your works", post(gallery, "/inventory/arrange", {"order": [str(pub)], f"tile_{pub}": "small"}).status_code == 302
        and con.execute("SELECT tile FROM works WHERE id=?", (pub,)).fetchone()[0] == "big")

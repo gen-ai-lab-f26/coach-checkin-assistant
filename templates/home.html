@@ -24,7 +24,7 @@
   <ol>
     <li>{% if me %}You're signed in.{% else %}<a href="{{ url_for('signup') }}">Join</a> as a collector or an artist.{% endif %}</li>
     <li>Say what you're into on <a href="{{ url_for('profile') }}">your profile</a>.</li>
-    <li>Add a work in <a href="{{ url_for('inventory') }}">My collection</a> and choose "Everyone" to share it.</li>
+    <li>Add a work to your <a href="{{ url_for('inventory') }}">Inventory</a> and choose "Everyone" to share it.</li>
     <li>Open <a href="{{ url_for('for_you') }}">For You</a> to see what others have shared.</li>
   </ol>
 </div>

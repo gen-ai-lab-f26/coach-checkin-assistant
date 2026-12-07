@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% from "_macros.html" import tiles with context %}
+{% block title %}My collection · LawHa{% endblock %}
+{% block content %}
+<div class="section-head" style="margin-top:0"><div><p class="kicker">What others see</p><h1 style="margin:0">My collection</h1></div>
+<a class="button" style="color:#fff" href="{{ url_for('work_new') }}">Add a work</a></div>
+<p class="muted">The works you share with everyone, laid out your way. {% if me.anonymous %}Your name is private, so you have no public page yet.{% else %}This is how they look on <a href="{{ url_for('member', member_id=me.id) }}">your page</a>.{% endif %}</p>
+{% if works %}
+<div class="row tools"><a class="button quiet small-btn" href="{{ url_for('arrange') }}">Arrange</a></div>
+{{ tiles(works, look, owner=True) }}
+{% else %}
+<div class="panel"><p style="margin-top:0">You haven't shared any works yet.</p><p class="small muted" style="margin-bottom:0">Open a work in your <a href="{{ url_for('inventory') }}">Inventory</a> and choose "Everyone" to show it here.</p></div>
+{% endif %}
+{% if private %}<p class="small muted">{{ private }} work{{ '' if private == 1 else 's' }} only you can see {{ 'is' if private == 1 else 'are' }} in your <a href="{{ url_for('inventory') }}">Inventory</a>.</p>{% endif %}
+{% endblock %}

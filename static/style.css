@@ -280,3 +280,18 @@ footer.site { background: var(--stone-100); border-top: 1px solid var(--stone-20
   color: inherit; padding: 8px; border-radius: 8px; cursor: pointer; font: inherit; }
 .namebar-results button:hover, .namebar-results button:focus { background: var(--stone-100); }
 .namebar-none { padding: 10px 8px; font-size: .9em; opacity: .7; }
+
+/* Inventory list */
+.inv-list { list-style: none; margin: 0 0 24px; padding: 0; border-top: 1px solid var(--line); }
+.inv-list li { border-bottom: 1px solid var(--line); }
+.inv-list li > a, .inv-list.ordering li { display: flex; gap: 14px; align-items: center; padding: 10px 2px; text-decoration: none; color: inherit; }
+.inv-thumb { flex: none; width: 64px; height: 64px; background: var(--card); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
+.inv-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.inv-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.inv-text strong { font-weight: 400; font-size: 17px; color: var(--ink-strong); }
+.inv-move { display: flex; gap: 6px; }
+.inv-move button { min-width: 44px; min-height: 44px; padding: 0; font-size: 18px; }
+.inv-group { margin: 22px 0 8px; font: 18px var(--serif); color: var(--ink-strong); }
+.inv-tools { flex-wrap: wrap; gap: 10px; }
+.inv-tools label { display: flex; gap: 6px; align-items: center; margin: 0; text-transform: none; letter-spacing: 0; }
+.inv-tools select { margin: 0; width: auto; }

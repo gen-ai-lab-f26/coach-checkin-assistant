@@ -153,7 +153,9 @@ NEW_COLUMNS = {"users": {"taste": "TEXT DEFAULT ''",
                          # how the member's collection page looks: background colour, whole works or filled tiles
                          "collection_look": "TEXT DEFAULT '{}'",
                          # an AI-written summary of the member, shown only once they choose to
-                         "summary": "TEXT DEFAULT ''", "summary_public": "INTEGER DEFAULT 0", "summary_at": "TEXT"},
+                         "summary": "TEXT DEFAULT ''", "summary_public": "INTEGER DEFAULT 0", "summary_at": "TEXT",
+                         # the private Inventory: how it's sorted, grouped and shown, and whether it's on their page
+                         "inventory_look": "TEXT DEFAULT '{}'", "inventory_public": "INTEGER DEFAULT 0"},
                "artists": {"audience": "TEXT DEFAULT ''",
                            # an AI-written summary from the works members shared (or the artist's own)
                            "summary": "TEXT DEFAULT ''", "summary_at": "TEXT"},
@@ -169,7 +171,9 @@ NEW_COLUMNS = {"users": {"taste": "TEXT DEFAULT ''",
                          # "About this work": the AI's write-up for the owner only, and when it was made
                          "about": "TEXT DEFAULT '{}'", "about_at": "TEXT",
                          # the owner's layout of their collection: tile size and place
-                         "tile": "TEXT DEFAULT 'small'", "position": "INTEGER"}}
+                         "tile": "TEXT DEFAULT 'small'", "position": "INTEGER",
+                         # the owner's own order in their Inventory list
+                         "inv_position": "INTEGER"}}
 
 
 def connect(path=None) -> sqlite3.Connection:

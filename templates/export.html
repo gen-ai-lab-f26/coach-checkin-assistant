@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import csrf with context %}
 {% block title %}Export · LawHa{% endblock %}
 {% block content %}
-<p class="kicker">My collection</p><h1 style="margin-top:0">Export</h1>
+<p class="kicker">Inventory</p><h1 style="margin-top:0">Export</h1>
 <p class="muted">Pick works and make a PDF to print, email or send to a gallery, framer or insurer, or a spreadsheet. Only facts you've confirmed go in. No AI guesses you haven't checked, and no prices.</p>
 <form method="post">{{ csrf() }}
   <div class="section-head" style="margin:8px 0"><p class="kicker" style="margin:0">1. Pick works</p>

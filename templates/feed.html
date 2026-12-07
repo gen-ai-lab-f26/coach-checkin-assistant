@@ -10,7 +10,7 @@
   <textarea id="body" name="body" rows="3" maxlength="{{ POST_MAX }}" placeholder="Share a thought about art: a show you saw, an artist you love, a work you live with…"></textarea>
   <div class="row" style="justify-content:space-between">
     {% if my_public %}<select name="work_id" aria-label="Add one of your shared works (optional)" style="width:auto;margin:0"><option value="">No work</option>{% for w in my_public %}<option value="{{ w.id }}">{{ w.title or 'Untitled' }}</option>{% endfor %}</select>
-    {% else %}<span class="small muted">To add a work, share it with everyone from <a href="{{ url_for('inventory') }}">My collection</a>.</span>{% endif %}
+    {% else %}<span class="small muted">To add a work, share it with everyone from your <a href="{{ url_for('inventory') }}">Inventory</a>.</span>{% endif %}
     <label class="button quiet small-btn photo-pick">Photo<input type="file" name="photo" accept="image/*" hidden></label>
     <button type="submit">Post</button>
   </div>

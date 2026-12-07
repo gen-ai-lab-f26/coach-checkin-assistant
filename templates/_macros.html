@@ -33,3 +33,31 @@
 </div>
 <script src="{{ url_for('static', filename='namebar.js') }}" defer></script>
 {% endmacro %}
+{% macro inv_items(groups, look, owner=False) %}
+{% for name, works in groups %}
+{% if name %}<h3 class="inv-group">{{ name }} <span class="small muted">{{ works|length }}</span></h3>{% endif %}
+{% if look.view == 'grid' %}
+<div class="grid inv-grid">
+  {% for w in works %}{% set src = work_img(w) %}
+  <a class="card-work" href="{{ url_for('work_form', work_id=w.id) if owner else url_for('artwork', work_id=w.id) }}">
+    <div class="frame" style="display:flex">{% if src %}<img src="{{ src }}" alt="{{ w.title or 'Untitled' }}" loading="lazy">{% else %}<div class="noimg">No photo yet</div>{% endif %}</div>
+    <div class="cap"><div class="t">{{ w.title or 'Untitled' }}</div><div class="a">{{ w.artist_name or 'Artist unknown' }}{% if w.year %}, {{ w.year }}{% endif %}</div>
+    {% if owner %}<div class="small muted">{{ 'Everyone' if w.visibility == 'public' else 'Only you' }}</div>{% endif %}</div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<ul class="inv-list">
+  {% for w in works %}{% set src = work_img(w) %}
+  <li><a href="{{ url_for('work_form', work_id=w.id) if owner else url_for('artwork', work_id=w.id) }}">
+    <span class="inv-thumb">{% if src %}<img src="{{ src }}" alt="" loading="lazy">{% endif %}</span>
+    <span class="inv-text"><strong class="serif">{{ w.title or 'Untitled' }}</strong>
+      <span class="small">{{ w.artist_name or 'Artist unknown' }}{% if w.year %}, {{ w.year }}{% endif %}</span>
+      <span class="small muted">{{ [w.medium, w.size]|select|join(' · ') }}</span>
+      {% if owner %}{% set src_ = (w.sources|fromjson).values()|list %}<span class="small muted">{{ 'Everyone' if w.visibility == 'public' else 'Only you' }}{% if 'estimate' in src_ %} · {{ src_|select('eq','estimate')|list|length }} AI guesses to check{% endif %}{% if w.paperwork_file %} · Has paperwork{% endif %}</span>{% endif %}
+    </span></a></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endfor %}
+{% endmacro %}

@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% from "_macros.html" import inv_items with context %}
+{% block title %}{{ m.name }}'s inventory · LawHa{% endblock %}
+{% block content %}
+<p class="kicker"><a href="{{ url_for('member', member_id=m.id) }}">{{ m.name }}</a></p>
+<h1 style="margin-top:0">Inventory</h1>
+<p class="muted">{{ count }} work{{ '' if count == 1 else 's' }}, in {{ m.name }}'s own order.</p>
+{% if count %}{{ inv_items(groups, look) }}{% else %}<p class="muted">Nothing here yet.</p>{% endif %}
+{% endblock %}

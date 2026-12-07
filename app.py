@@ -356,13 +356,17 @@ def member_role(show_id, uid):
 
 
 def can_see_work(w, token=""):
-    """Public works, your own works, works in a show you belong to, or in a show that's shared with you."""
+    """Public works, your own works, works of someone whose Inventory is on their page, works in a show
+    you belong to, or in a show that's shared with you."""
     u = current_user()
     if w["visibility"] == "public" or w["is_sample"]:
         return True
     if u and w["owner_id"] == u["id"]:
         return True
     con = get_db()
+    if w["owner_id"] and con.execute("SELECT 1 FROM users WHERE id=? AND inventory_public=1 AND anonymous=0",
+                                     (w["owner_id"],)).fetchone():
+        return True     # the owner put their whole Inventory on their page
     shows = con.execute("SELECT s.* FROM shows s JOIN show_works sw ON sw.show_id=s.id WHERE sw.work_id=?",
                         (w["id"],)).fetchall()
     for s in shows:
@@ -448,6 +452,8 @@ def artwork(work_id):
         abort(404)
     owner = get_db().execute("SELECT * FROM users WHERE id=?", (w["owner_id"],)).fetchone() if w["owner_id"] else None
     facts = work_facts(w)
+    if w["visibility"] != "public" and not (current_user() and w["owner_id"] == current_user()["id"]):
+        facts.pop("acquired", None)     # seen through someone's Inventory: the basics only
     posts = work_posts(work_id) if (w["visibility"] == "public" or (current_user() and w["owner_id"] == current_user()["id"])) else []
     return render_template("artwork.html", w=w, owner=owner, facts=facts, line=facts_line({"facts": facts}),
                            posts=posts, POST_KINDS=POST_KINDS, POST_MAX=POST_MAX)
@@ -708,13 +714,136 @@ def arranged(rows):
     return new + placed
 
 
+@server.get("/collection")
+@login_required
+def collection():
+    """My collection: the works you share with everyone, laid out your way. This is what others see on your page."""
+    u, con = current_user(), get_db()
+    works = arranged(con.execute("SELECT * FROM works WHERE owner_id=? AND visibility='public'", (u["id"],)).fetchall())
+    private = con.execute("SELECT COUNT(*) FROM works WHERE owner_id=? AND visibility<>'public'", (u["id"],)).fetchone()[0]
+    return render_template("collection.html", works=works, look=collection_look(u), private=private)
+
+
+INV_SORTS = {"mine": "My order", "title": "Title", "artist": "Artist", "year": "Year", "newest": "Newest first"}
+INV_GROUPS = {"none": "No groups", "artist": "By artist", "medium": "By material", "shared": "Shared or only me"}
+INV_VIEWS = {"list": "List", "grid": "Grid"}
+
+
+def inventory_look(u):
+    try:
+        look = json.loads(u["inventory_look"] or "{}")
+    except (ValueError, TypeError):
+        look = {}
+    return {"sort": look.get("sort") if look.get("sort") in INV_SORTS else "mine",
+            "group": look.get("group") if look.get("group") in INV_GROUPS else "none",
+            "view": look.get("view") if look.get("view") in INV_VIEWS else "list"}
+
+
+def _year_key(w):
+    m = re.search(r"\d{3,4}", w["year"] or "")
+    return (0, int(m.group())) if m else (1, 0)
+
+
+def inventory_groups(rows, look, visitor=False):
+    """Every work, in the owner's chosen order and groups: [(group name or '', [works])]."""
+    rows, sort = list(rows), look["sort"]
+    if sort == "mine":
+        placed = sorted([w for w in rows if w["inv_position"] is not None], key=lambda w: w["inv_position"])
+        new = sorted([w for w in rows if w["inv_position"] is None], key=lambda w: w["created"] or "", reverse=True)
+        rows = new + placed
+    elif sort == "newest":
+        rows.sort(key=lambda w: (w["created"] or "", w["id"]), reverse=True)
+    elif sort == "year":
+        rows.sort(key=lambda w: (_year_key(w), (w["title"] or "").lower()))
+    else:
+        col = "title" if sort == "title" else "artist_name"
+        rows.sort(key=lambda w: ((w[col] or "").strip() == "", (w[col] or "").strip().lower()))
+    group = look["group"]
+    if group == "shared" and visitor:
+        group = "none"
+    if group == "none":
+        return [("", rows)]
+    label = {"artist": lambda w: (w["artist_name"] or "").strip() or "Artist unknown",
+             "medium": lambda w: (w["medium"] or "").strip() or "Material not given",
+             "shared": lambda w: "Shared with everyone" if w["visibility"] == "public" else "Only you"}[group]
+    out = {}
+    for w in rows:
+        out.setdefault(label(w), []).append(w)
+    unknown = ("Artist unknown", "Material not given")
+    keys = sorted(out, key=lambda k: (k in unknown, k != "Shared with everyone", k.lower()))
+    return [(k, out[k]) for k in keys]
+
+
 @server.get("/inventory")
 @login_required
 def inventory():
-    u = current_user()
-    works = arranged(get_db().execute("SELECT * FROM works WHERE owner_id=?", (u["id"],)).fetchall())
-    return render_template("inventory.html", works=works, look=collection_look(u),
-                           view=request.args.get("view", "tiles"))
+    """Inventory: every work you own or made, private to you unless you put it on your page."""
+    u, con = current_user(), get_db()
+    look = inventory_look(u)
+    rows = con.execute("SELECT * FROM works WHERE owner_id=?", (u["id"],)).fetchall()
+    return render_template("inventory.html", groups=inventory_groups(rows, look), count=len(rows), look=look,
+                           INV_SORTS=INV_SORTS, INV_GROUPS=INV_GROUPS, INV_VIEWS=INV_VIEWS)
+
+
+@server.post("/inventory/look")
+@login_required
+def inventory_look_save():
+    u, f = current_user(), request.form
+    look = inventory_look(u)
+    for k, allowed in (("sort", INV_SORTS), ("group", INV_GROUPS), ("view", INV_VIEWS)):
+        if f.get(k) in allowed:
+            look[k] = f[k]
+    get_db().execute("UPDATE users SET inventory_look=? WHERE id=?", (json.dumps(look), u["id"]))
+    get_db().commit()
+    return redirect(url_for("inventory"))
+
+
+@server.post("/inventory/public")
+@login_required
+def inventory_public():
+    u, con = current_user(), get_db()
+    on = request.form.get("public") == "on"
+    if on and u["anonymous"]:
+        flash("Your name is private, so you have no page to show your Inventory on. You can change that in Profile and privacy.")
+        return redirect(url_for("inventory"))
+    con.execute("UPDATE users SET inventory_public=? WHERE id=?", (1 if on else 0, u["id"]))
+    con.commit()
+    flash("Your Inventory is on your page. Others see each work's photo, title, artist, year, material and size, never your notes, "
+          "paperwork or how you got it." if on else "Your Inventory is private again.")
+    return redirect(url_for("inventory"))
+
+
+@server.route("/inventory/order", methods=["GET", "POST"])
+@login_required
+def inventory_order():
+    """Put the Inventory in your own order with the arrows."""
+    u, con = current_user(), get_db()
+    rows = con.execute("SELECT * FROM works WHERE owner_id=?", (u["id"],)).fetchall()
+    if request.method == "POST":
+        mine = {w["id"] for w in rows}
+        order = [int(x) for x in request.form.getlist("order") if x.isdigit() and int(x) in mine]
+        for pos, wid in enumerate(order):
+            con.execute("UPDATE works SET inv_position=? WHERE id=? AND owner_id=?", (pos, wid, u["id"]))
+        look = inventory_look(u)
+        look["sort"] = "mine"
+        con.execute("UPDATE users SET inventory_look=? WHERE id=?", (json.dumps(look), u["id"]))
+        con.commit()
+        flash("Saved your order.")
+        return redirect(url_for("inventory"))
+    works = inventory_groups(rows, {"sort": "mine", "group": "none", "view": "list"})[0][1]
+    return render_template("inventory_order.html", works=works)
+
+
+@server.get("/members/<int:member_id>/inventory")
+def member_inventory(member_id):
+    con = get_db()
+    m = con.execute("SELECT * FROM users WHERE id=? AND anonymous=0 AND inventory_public=1", (member_id,)).fetchone()
+    if not m:
+        abort(404)
+    rows = con.execute("SELECT * FROM works WHERE owner_id=?", (member_id,)).fetchall()
+    look = inventory_look(m)
+    return render_template("member_inventory.html", m=m, groups=inventory_groups(rows, look, visitor=True),
+                           count=len(rows), look=look)
 
 
 @server.route("/inventory/arrange", methods=["GET", "POST"])
@@ -722,7 +851,7 @@ def inventory():
 def arrange():
     """The owner lays out their collection like a grid of tiles: order, tile sizes, background."""
     u, con = current_user(), get_db()
-    works = arranged(con.execute("SELECT * FROM works WHERE owner_id=?", (u["id"],)).fetchall())
+    works = arranged(con.execute("SELECT * FROM works WHERE owner_id=? AND visibility='public'", (u["id"],)).fetchall())
     if request.method == "POST":
         f = request.form
         mine = {w["id"] for w in works}
@@ -737,7 +866,7 @@ def arrange():
         con.execute("UPDATE users SET collection_look=? WHERE id=?", (json.dumps(look), u["id"]))
         con.commit()
         flash("Saved your layout.")
-        return redirect(url_for("inventory"))
+        return redirect(url_for("collection"))
     return render_template("arrange.html", works=works, look=collection_look(u), TILES=TILES, BACKGROUNDS=BACKGROUNDS)
 
 
