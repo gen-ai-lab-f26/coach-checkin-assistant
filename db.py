@@ -4,6 +4,7 @@ Everything a member adds stays on this computer: accounts, works, shows, photos.
 Sample content (made-up artists and works with stock photos) is marked is_sample=1.
 """
 import json
+import os
 import secrets
 import sqlite3
 from pathlib import Path
@@ -136,11 +137,32 @@ def init(con: sqlite3.Connection):
         for col, kind in cols.items():
             if col not in have:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
-    if not con.execute("SELECT 1 FROM artists LIMIT 1").fetchone():
-        seed(con)
+    if samples_on():
+        if not con.execute("SELECT 1 FROM artists WHERE is_sample=1 LIMIT 1").fetchone():
+            seed(con)
+        else:
+            update_sample_artists(con)
     else:
-        update_sample_artists(con)
+        remove_samples(con)
     con.commit()
+
+
+def samples_on() -> bool:
+    """Made-up sample content is off unless LAWHA_SAMPLES=1 (used by the checks and for practice)."""
+    return os.environ.get("LAWHA_SAMPLES") == "1"
+
+
+def remove_samples(con: sqlite3.Connection):
+    """Takes all made-up sample artists, works and shows out, keeping everything members added."""
+    if not con.execute("SELECT 1 FROM artists WHERE is_sample=1 UNION SELECT 1 FROM works WHERE is_sample=1 "
+                       "UNION SELECT 1 FROM shows WHERE is_sample=1").fetchone():
+        return
+    con.execute("DELETE FROM show_works WHERE show_id IN (SELECT id FROM shows WHERE is_sample=1) "
+                "OR work_id IN (SELECT id FROM works WHERE is_sample=1)")
+    con.execute("DELETE FROM shows WHERE is_sample=1")
+    con.execute("DELETE FROM works WHERE is_sample=1")
+    con.execute("DELETE FROM artists WHERE is_sample=1")
+    con.execute("DELETE FROM matches")          # old For You picks may point at sample items
 
 
 def new_token() -> str:

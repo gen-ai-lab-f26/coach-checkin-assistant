@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 os.environ["MOCK"] = "1"                     # never spend credit in checks
+os.environ["LAWHA_SAMPLES"] = "1"            # the checks browse the made-up sample content
 import tempfile  # noqa: E402
 TMP = Path(tempfile.mkdtemp(prefix="lawha-check-"))
 os.environ["LAWHA_DB"] = str(TMP / "check.db")   # a throwaway database, never your real one
@@ -293,6 +294,16 @@ post(artist_c, "/for-you/refresh")
 ap = artist_c.get("/for-you").get_data(as_text=True)
 expect("an artist gets other artists to work with", "Farid Benali" in ap and "An artist to work with" in ap)
 expect("nobody else sees what a member is into", "quiet rooms" not in ap and "quiet rooms" not in anon.get("/").get_data(as_text=True))
+
+os.environ["LAWHA_SAMPLES"] = "0"
+lawha_db.init(con)
+expect("with samples off, all made-up content is removed but members' own works stay",
+       [con.execute(f"SELECT COUNT(*) FROM {t} WHERE is_sample=1").fetchone()[0] for t in ("artists", "works", "shows")] == [0, 0, 0]
+       and con.execute("SELECT COUNT(*) FROM works WHERE id=?", (wid,)).fetchone()[0] == 1)
+home_now = client().get("/").get_data(as_text=True)
+expect("visitors see no made-up artists or shows", "Yara Al-Safi" not in home_now and "Silence in Cerulean" not in home_now)
+os.environ["LAWHA_SAMPLES"] = "1"
+lawha_db.init(con)
 
 bad = client()
 codes = [post(bad, "/login", {"email": "host@example.com", "password": "wrong"}).status_code for _ in range(5)]

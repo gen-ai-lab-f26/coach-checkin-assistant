@@ -14,13 +14,30 @@
 {% endif %}
 {% endblock %}
 {% block content %}
-<p class="lede">A home for the art you own and the art you love. Browse works and shows, keep a careful record of your collection, and put together shows with galleries, artists and other collectors.</p>
+<p class="lede">LawHa helps you stumble on upcoming artists you'll love. Say what you're into, and For You picks pieces other collectors have shared, new works from artists, and online exhibitions. Keep an honest record of what you own, and put together shows with others.</p>
 
+{% if not works and not artists and not hero %}
+<div class="panel" style="max-width:760px">
+  <p class="kicker">Welcome</p>
+  <h2 style="margin-top:0">LawHa is just getting started</h2>
+  <p>There's nothing to browse yet. Every piece here will come from people like you.</p>
+  <ol>
+    <li>{% if me %}You're signed in.{% else %}<a href="{{ url_for('signup') }}">Join</a> as a collector or an artist.{% endif %}</li>
+    <li>Say what you're into on <a href="{{ url_for('profile') }}">your profile</a>.</li>
+    <li>Add a work in <a href="{{ url_for('inventory') }}">Inventory</a> and choose "Everyone" to share it.</li>
+    <li>Open <a href="{{ url_for('for_you') }}">For You</a> to see what others have shared.</li>
+  </ol>
+</div>
+{% endif %}
+
+{% if works %}
 <section class="section">
   <div class="section-head"><div><p class="kicker">Selected</p><h2>Featured works</h2></div><a href="{{ url_for('artworks') }}">All works</a></div>
   <div class="grid">{% for w in works %}{{ work_card(w) }}{% endfor %}</div>
 </section>
+{% endif %}
 
+{% if artists %}
 <section class="section">
   <div class="section-head"><div><p class="kicker">People</p><h2>Featured artists</h2></div><a href="{{ url_for('artists') }}">All artists</a></div>
   <div class="grid">
@@ -33,6 +50,7 @@
   {% endfor %}
   </div>
 </section>
+{% endif %}
 
 {% if feed %}
 <section class="section">

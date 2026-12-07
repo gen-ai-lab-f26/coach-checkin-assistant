@@ -53,7 +53,7 @@ DB_FILE = os.environ.get("LAWHA_DB")      # checks use a throwaway database
 def get_db():
     if "db" not in g:
         g.db = db.connect(DB_FILE)
-        db.init(g.db)          # creates the tables (and sample content) if the file is new
+        db.init(g.db)          # creates the tables; sample content only if LAWHA_SAMPLES=1
     return g.db
 
 
@@ -163,7 +163,7 @@ server.add_template_filter(lambda s: json.loads(s or "{}"), "fromjson")
 def inject():
     return {"me": current_user(), "csrf_token": session.get("csrf", ""), "ROLES": ROLES, "SOURCES": SOURCES,
             "FIELD_LABELS": FIELD_LABELS, "display_name": display_name, "work_img": work_img,
-            "plain_reason": plain_reason}
+            "plain_reason": plain_reason, "samples_on": db.samples_on()}
 
 
 def log_activity(text, link="", public=True):

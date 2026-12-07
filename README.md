@@ -30,6 +30,8 @@ cp .env.example .env
 
 Then open http://127.0.0.1:5000. Browse without an account, or click **Join** to make one.
 
+**Starts empty:** LawHa shows only what members add. Set `LAWHA_SAMPLES=1` in `.env` to fill it with made-up sample art for practice; set it back to 0 and the samples are removed on the next start.
+
 **Practice mode:** set `MOCK=1` in `.env` to try everything with a canned answer. It needs no API key and costs nothing. For real labels, put your OpenRouter key in `.env` and set `MOCK=0`.
 
 ## Check it
@@ -38,7 +40,7 @@ Then open http://127.0.0.1:5000. Browse without an account, or click **Join** to
 python check.py
 ```
 
-Runs 66 free checks: the label guardrails, the prompt-injection test, the sharing lock, photo cleaning, sign-in, recommendations, and who can see what. It uses a throwaway database, so it never touches your real one.
+Runs 68 free checks: the label guardrails, the prompt-injection test, the sharing lock, photo cleaning, sign-in, recommendations, and who can see what. It uses a throwaway database, so it never touches your real one.
 
 `python cost_check.py sample_collection.json --tier cheap --runs 10` drafts the same show ten times and reports the cost. This one spends real credit.
 
@@ -53,7 +55,7 @@ Runs 66 free checks: the label guardrails, the prompt-injection test, the sharin
 | `privacy.py` | Cleans photos: removes location and camera details, checks type and size |
 | `db.py` | The local database, stored in `private/` |
 | `templates/`, `static/` | The pages and the look |
-| `sample_gallery.json` | Made-up sample artists, works and shows, with stock photos |
+| `sample_gallery.json` | Made-up sample artists, works and shows, with stock photos. Only loaded when `LAWHA_SAMPLES=1` (the checks use it); real use starts empty |
 | `docs/index.md` | Our public Product Page |
 
 ## Private by design

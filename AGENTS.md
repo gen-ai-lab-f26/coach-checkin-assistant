@@ -19,7 +19,7 @@ Your agent reads this file first. Keep it short and current.
 
 - **Install:** `python -m venv .venv`, then `pip install -r requirements.txt`, then copy `.env.example` to `.env`
 - **Run:** `python app.py`, then open http://127.0.0.1:5000 (set `MOCK=1` in `.env` to run without an API key)
-- **Check:** `python check.py` (66 checks, free) · `python cost_check.py sample_collection.json --runs 10` (spends credit)
+- **Check:** `python check.py` (68 checks, free) · `python cost_check.py sample_collection.json --runs 10` (spends credit)
 
 ## Rules
 
