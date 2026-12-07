@@ -2,7 +2,7 @@
 
 Keep it to one page. Write it first, then update it when testing changes your mind.
 
-**Product:** LawHa Collection Show · **Team:** Safi + [FILL IN: teammate] · **Product Page:** https://gen-ai-lab-f26.github.io/coach-checkin-assistant/
+**Product:** LawHa Collection Show · **Team:** Safi and Mickaylaa · **Product Page:** https://gen-ai-lab-f26.github.io/coach-checkin-assistant/
 
 > Pivoted Dec 3 from our earlier idea, a coach check-in assistant, because [FILL IN: one line on why we switched]. Anything marked **[GUESS]** or **[FILL IN]** still needs a real answer.
 
