@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 import os
 import re
 import secrets
+import threading
 import time
 import base64
 import io
@@ -28,6 +29,7 @@ from pathlib import Path
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import artist_photos
 import db
 import extract
 import export as export_mod
@@ -494,6 +496,92 @@ def artist_works(con, name, limit=200):
                        "ORDER BY created DESC LIMIT ?", (name.strip(), limit)).fetchall()
 
 
+_photo_jobs, _photo_lock = set(), threading.Lock()
+
+
+def artist_photo_job(a, has_works):
+    """What to look up for an artist with no picture: their portrait, and a stand-in only when
+    there are no shared works to show instead. None when there's nothing to do."""
+    if a["image_url"] or a["photo_file"] or a["is_sample"] or a["photo_checked"] in ("done", "removed"):
+        return None
+    if os.environ.get("MOCK") == "1" or os.environ.get("LAWHA_ARTIST_PHOTOS", "1") == "0":
+        return None
+    if a["photo_checked"] == "no-portrait":
+        return None if has_works else "standin"
+    return "both" if not has_works else "portrait"
+
+
+def find_artist_photo(artist_id, name, job, fetch=None):
+    """Looks up and saves a picture. Runs in the background so pages never wait for other sites."""
+    fetch = fetch or artist_photos._get
+    found = None
+    if job in ("both", "portrait"):
+        try:
+            found = artist_photos.find_portrait(name, fetch)
+        except Exception:
+            found = None
+    if not found and job in ("both", "standin"):
+        try:
+            found = artist_photos.find_standin(artist_id, fetch)
+        except Exception:
+            found = None
+    fname = ""
+    if found:
+        try:
+            fname = f"artist-{artist_id}-{secrets.token_hex(6)}.jpg"
+            (db.UPLOADS / fname).write_bytes(artist_photos.as_jpeg(fetch(found["url"])))
+        except Exception:
+            found, fname = None, ""
+    con = db.connect(DB_FILE)
+    try:
+        if found:
+            con.execute("UPDATE artists SET photo_file=?, photo_kind=?, photo_credit=?, photo_link=?, photo_checked='done' "
+                        "WHERE id=? AND coalesce(photo_file,'')=''",
+                        (fname, found["kind"], found["credit"][:300], found["link"][:300], artist_id))
+        else:
+            con.execute("UPDATE artists SET photo_checked=? WHERE id=?",
+                        ("no-portrait" if job == "portrait" else "done", artist_id))
+        con.commit()
+    finally:
+        con.close()
+
+
+def start_artist_photos(rows, limit=3):
+    """rows: (artist, has_works). Starts at most a few lookups per page view."""
+    started = 0
+    for a, has_works in rows:
+        job = artist_photo_job(a, has_works)
+        if not job or started >= limit:
+            continue
+        with _photo_lock:
+            if a["id"] in _photo_jobs:
+                continue
+            _photo_jobs.add(a["id"])
+        started += 1
+
+        def run(aid=a["id"], name=a["name"], job=job):
+            try:
+                find_artist_photo(aid, name, job)
+            finally:
+                with _photo_lock:
+                    _photo_jobs.discard(aid)
+        threading.Thread(target=run, daemon=True).start()
+
+
+def artist_picture(a, first_work=None):
+    """The picture for an artist: their own, a public-domain portrait, one of their shared works,
+    and only then a labelled stand-in."""
+    if a["image_url"]:
+        return {"src": a["image_url"]}
+    photo = {"src": url_for("artist_media", artist_id=a["id"]), "credit": a["photo_credit"],
+             "link": a["photo_link"], "standin": a["photo_kind"] == "standin"} if a["photo_file"] else None
+    if photo and not photo["standin"]:
+        return photo
+    if first_work:
+        return {"src": work_img(first_work, size=800), "work": True}
+    return photo or {}
+
+
 def artist_list(con, q=""):
     """Artists with a page: those who joined, and those named on at least one shared work."""
     sync_artists(con)
@@ -506,8 +594,9 @@ def artist_list(con, q=""):
         works = artist_works(con, a["name"], 1)
         if not (a["user_id"] or a["is_sample"] or works):
             continue                          # named only on works that are now private
-        img = a["image_url"] or (work_img(works[0]) if works else "")
-        out.append({"a": a, "img": img})
+        pic = artist_picture(a, works[0] if works else None)
+        out.append({"a": a, "img": pic.get("src", ""), "pic": pic, "has_works": bool(works)})
+    start_artist_photos([(x["a"], x["has_works"]) for x in out])
     return out
 
 
@@ -529,7 +618,36 @@ def artist(artist_id):
         abort(404)
     claimed = u and con.execute("SELECT 1 FROM artist_claims WHERE artist_id=? AND user_id=?",
                                 (artist_id, u["id"])).fetchone()
-    return render_template("artist.html", a=a, works=works, claimed=claimed)
+    start_artist_photos([(a, bool(works))])
+    pic = artist_picture(a)            # the works are on the page already, so no work photo here
+    return render_template("artist.html", a=a, works=works, claimed=claimed, pic=pic)
+
+
+@server.get("/media/artist/<int:artist_id>")
+def artist_media(artist_id):
+    a = get_db().execute("SELECT photo_file FROM artists WHERE id=?", (artist_id,)).fetchone()
+    if not a or not a["photo_file"]:
+        abort(404)
+    resp = send_file(db.UPLOADS / a["photo_file"], mimetype="image/jpeg")
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
+@server.post("/artists/<int:artist_id>/photo/remove")
+@login_required
+def artist_photo_remove(artist_id):
+    """The artist (once their page is linked to their account) can take the picture down."""
+    con, u = get_db(), current_user()
+    a = con.execute("SELECT * FROM artists WHERE id=? AND user_id=?", (artist_id, u["id"])).fetchone()
+    if not a:
+        abort(404)
+    if a["photo_file"]:
+        (db.UPLOADS / a["photo_file"]).unlink(missing_ok=True)
+    con.execute("UPDATE artists SET photo_file='', photo_kind='', photo_credit='', photo_link='', photo_checked='removed' "
+                "WHERE id=?", (artist_id,))
+    con.commit()
+    flash("Picture removed. It won't come back.")
+    return redirect(url_for("artist", artist_id=artist_id))
 
 
 @server.get("/artists/named")
@@ -1491,7 +1609,7 @@ def feed_entries(u):
                     "text": " ".join(x or "" for x in (s["title"], s["subtitle"], s["statement"]))})
     for x in sorted(artist_list(con), key=lambda x: -x["a"]["id"])[:20]:
         a = x["a"]
-        out.append({"kind": "artist", "id": a["id"], "when": "", "a": a, "img": x["img"],
+        out.append({"kind": "artist", "id": a["id"], "when": "", "a": a, "img": x["img"], "pic": x["pic"],
                     "text": " ".join(x or "" for x in (a["name"], a["bio"], a["location"], a["audience"], a["summary"]))})
     for e in out:
         e["why"] = ""

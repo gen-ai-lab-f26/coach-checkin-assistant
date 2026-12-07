@@ -158,7 +158,12 @@ NEW_COLUMNS = {"users": {"taste": "TEXT DEFAULT ''",
                          "inventory_look": "TEXT DEFAULT '{}'", "inventory_public": "INTEGER DEFAULT 0"},
                "artists": {"audience": "TEXT DEFAULT ''",
                            # an AI-written summary from the works members shared (or the artist's own)
-                           "summary": "TEXT DEFAULT ''", "summary_at": "TEXT"},
+                           "summary": "TEXT DEFAULT ''", "summary_at": "TEXT",
+                           # a public-domain picture for artists with none: their portrait, or a
+                           # labelled stand-in artwork (artist_photos.py), with its credit and link
+                           "photo_file": "TEXT DEFAULT ''", "photo_kind": "TEXT DEFAULT ''",
+                           "photo_credit": "TEXT DEFAULT ''", "photo_link": "TEXT DEFAULT ''",
+                           "photo_checked": "TEXT DEFAULT ''"},
                # Dec 7: series and numbered prints, AI first guesses (kept apart from the owner's
                # facts), and the uncropped photo when LawHa crops to the artwork.
                "works": {"series": "TEXT DEFAULT ''", "edition": "TEXT DEFAULT ''",

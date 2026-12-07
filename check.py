@@ -777,5 +777,89 @@ ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")
 expect(".gitignore keeps .env, private/ (database and photos), exports/ and photos out of the repo",
        all(p in ignored for p in [".env", "private/", "exports/", "*.jpg", "*.heic"]))
 
+# ---------- artist pages: public-domain pictures (no real web calls) ----------
+import artist_photos  # noqa: E402
+_buf = io.BytesIO(); Image.new("RGB", (60, 80), (120, 90, 60)).save(_buf, "JPEG"); FAKE_JPG = _buf.getvalue()
+
+
+def fake_web(people=None, licence="Public domain", standins=True):
+    people = people if people is not None else [("Q1", "Test Painter", ["Q5"], ["Q1028181"], "Test.jpg")]
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        if "wbsearchentities" in url:
+            return json.dumps({"search": [{"id": p[0]} for p in people]}).encode()
+        if "wbgetentities" in url:
+            ents = {p[0]: {"labels": {"en": {"value": p[1]}}, "claims": {
+                "P31": [{"mainsnak": {"datavalue": {"value": {"id": x}}}} for x in p[2]],
+                "P106": [{"mainsnak": {"datavalue": {"value": {"id": x}}}} for x in p[3]],
+                "P18": [{"mainsnak": {"datavalue": {"value": p[4]}}}] if p[4] else []}} for p in people}
+            return json.dumps({"entities": ents}).encode()
+        if "commons.wikimedia.org" in url:
+            return json.dumps({"query": {"pages": {"1": {"imageinfo": [{
+                "thumburl": "https://upload.wikimedia.org/x/Test.jpg", "descriptionurl": "https://commons.wikimedia.org/wiki/File:Test.jpg",
+                "extmetadata": {"LicenseShortName": {"value": licence}, "Artist": {"value": "<a href='x'>A. Photographer</a>"}}}]}}}}).encode()
+        if "api.artic.edu" in url:
+            return json.dumps({"data": [{"id": 27992, "title": "The Artist's Studio", "artist_title": "Old Master",
+                                         "date_display": "1870", "image_id": "2d484387-2509-5e8e-2c43-22f9981972eb",
+                                         "is_public_domain": True}] if standins else []}).encode()
+        if url.endswith(".jpg"):
+            return FAKE_JPG
+        raise AssertionError("unexpected " + url)
+    return fetch, asked
+
+
+f, asked = fake_web()
+got = artist_photos.find_portrait("Test Painter", f)
+expect("a public-domain photo of the exact artist is found, with the photographer credited",
+       bool(got) and got["kind"] == "portrait" and "A. Photographer" in got["credit"] and "Public domain" in got["credit"])
+expect("only the artist's name is sent to look them up", all("Test+Painter" in u or "Test%20Painter" in u or "wbsearch" not in u for u in asked))
+f, _ = fake_web(licence="CC BY-SA 4.0")
+expect("photos that aren't public domain or CC0 are skipped", artist_photos.find_portrait("Test Painter", f), None)
+f, _ = fake_web(people=[("Q1", "Test Painter", ["Q5"], ["Q82955"], "Test.jpg")])
+expect("a person with the same name who isn't an artist is skipped", artist_photos.find_portrait("Test Painter", f), None)
+f, _ = fake_web(people=[("Q1", "Test Painter", ["Q5"], ["Q1028181"], "A.jpg"), ("Q2", "Test Painter", ["Q5"], ["Q483501"], "B.jpg")])
+expect("two artists with the same name: no picture rather than maybe the wrong person", artist_photos.find_portrait("Test Painter", f), None)
+f, _ = fake_web(people=[("Q1", "Test Painterly", ["Q5"], ["Q1028181"], "A.jpg")])
+expect("names must match exactly", artist_photos.find_portrait("Test Painter", f), None)
+f, _ = fake_web()
+st = artist_photos.find_standin(3, f)
+expect("the stand-in is a public-domain artwork, credited to the Art Institute of Chicago",
+       bool(st) and st["kind"] == "standin" and "Art Institute of Chicago, public domain" in st["credit"]
+       and st["url"].startswith("https://www.artic.edu/iiif/2/"))
+
+con = lawha_db.connect(os.environ["LAWHA_DB"])
+uid0 = con.execute("SELECT id FROM users ORDER BY id LIMIT 1").fetchone()[0]
+aid = con.execute("INSERT INTO artists (name, user_id) VALUES ('Nobody Online', ?)", (uid0,)).lastrowid
+con.commit()
+a = con.execute("SELECT * FROM artists WHERE id=?", (aid,)).fetchone()
+expect("no web lookups in practice mode (checks never go online)", lawha.artist_photo_job(a, False), None)
+os.environ["MOCK"] = "0"
+expect("an artist with no picture and no shared works gets a portrait or a stand-in", lawha.artist_photo_job(a, False), "both")
+expect("with shared works, only a real portrait is looked for (their work is the picture otherwise)", lawha.artist_photo_job(a, True), "portrait")
+os.environ["MOCK"] = "1"
+f, _ = fake_web(people=[])
+lawha.find_artist_photo(aid, "Nobody Online", "both", fetch=f)
+a = con.execute("SELECT * FROM artists WHERE id=?", (aid,)).fetchone()
+expect("no portrait found: a stand-in is saved in LawHa's own files", a["photo_kind"] == "standin" and (lawha_db.UPLOADS / a["photo_file"]).exists())
+page = anon.get(f"/artists/{aid}").get_data(as_text=True)
+expect("the artist page labels the stand-in so nobody takes it for the artist, and links its source",
+       "Stand-in picture, not Nobody Online" in page and "https://www.artic.edu/artworks/27992" in page)
+expect("the picture is served from LawHa itself", anon.get(f"/media/artist/{aid}").status_code, 200)
+expect("the artists list says it's a stand-in too", "Stand-in picture, not the artist" in anon.get("/artists?q=Nobody").get_data(as_text=True))
+pid = con.execute("INSERT INTO artists (name, user_id) VALUES ('Test Painter', ?)", (uid0,)).lastrowid
+con.commit()
+f, _ = fake_web()
+lawha.find_artist_photo(pid, "Test Painter", "both", fetch=f)
+page = anon.get(f"/artists/{pid}").get_data(as_text=True)
+expect("a real portrait shows with its credit and no stand-in label",
+       "Portrait of Test Painter" in page and "A. Photographer" in page and "Stand-in" not in page)
+expect("only the artist themselves can remove the picture", post(anon, f"/artists/{pid}/photo/remove").status_code, 302)
+other = client()
+post(other, "/login", {"email": "gallery@example.com", "password": "another-long-password"})
+expect("...not another member", post(other, f"/artists/{pid}/photo/remove").status_code, 404)
+expect("...and the picture is still there", con.execute("SELECT photo_file FROM artists WHERE id=?", (pid,)).fetchone()[0] != "")
+
 print("\nALL PASS" if ok else "\nSOME CHECKS FAILED")
 sys.exit(0 if ok else 1)

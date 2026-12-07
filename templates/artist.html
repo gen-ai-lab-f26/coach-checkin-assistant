@@ -4,6 +4,17 @@
 <p class="kicker">Artist{% if a.is_sample %} · Sample{% endif %}</p>
 <h1>{{ a.name }}</h1>
 {% if a.location %}<p class="muted">{{ a.location }}</p>{% endif %}
+{% if pic.src %}<style>
+  /* a public-domain portrait or a labelled stand-in, framed on the wall tone */
+  .artist-pic { margin: 14px 0 18px; max-width: 340px; }
+  .artist-pic img { display: block; width: 100%; max-height: 380px; object-fit: contain; background: var(--wall, #ece7df); padding: 14px; }
+  .artist-pic figcaption { margin-top: 6px; line-height: 1.4; }
+</style>
+<figure class="artist-pic">
+  <img src="{{ pic.src }}" alt="{{ 'Stand-in picture' if pic.standin else 'Portrait of ' + a.name }}" onerror="this.parentNode.style.display='none'">
+  {% if pic.credit %}<figcaption class="small muted">{% if pic.standin %}<strong>Stand-in picture, not {{ a.name }}.</strong> {% endif %}{{ pic.credit }}{% if pic.link %} <a href="{{ pic.link }}" rel="noopener nofollow" target="_blank">Source</a>{% endif %}
+    {% if me and a.user_id == me.id %}<form method="post" action="{{ url_for('artist_photo_remove', artist_id=a.id) }}" style="display:inline">{{ csrf() }}<button class="quiet small-btn" type="submit">Remove this picture</button></form>{% endif %}</figcaption>{% endif %}
+</figure>{% endif %}
 {% if not a.user_id and not a.is_sample %}
 <div class="panel claim">
   <p style="margin:0"><strong>{{ a.name }} hasn't joined LawHa yet.</strong> This page gathers the works members have shared. When {{ a.name }} joins, the page becomes theirs to run.</p>

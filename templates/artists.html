@@ -9,6 +9,7 @@
     <div class="frame">{% if x.img %}<img src="{{ x.img }}" alt="" onerror="this.style.display='none'">{% endif %}</div>
     <h3 style="margin-top:12px">{{ a.name }}</h3>
     <div class="muted small">{{ a.location }}{% if a.is_sample %} · Sample{% elif not a.user_id %}{{ ' · ' if a.location }}Not on LawHa yet{% endif %}</div>
+    {% if x.pic.standin %}<div class="muted small">Stand-in picture, not the artist</div>{% endif %}
   </a>
 {% else %}<p class="muted">No artists match that.</p>{% endfor %}
 </div>
