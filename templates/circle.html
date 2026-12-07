@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import csrf, namebar with context %}
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
 {% block title %}Collaborate · LawHa{% endblock %}
 {% block content %}
 {% with active='collaborate' %}{% include "_social_tabs.html" %}{% endwith %}
@@ -29,16 +29,16 @@
 <div>
   <div class="panel">
     <h3 id="ask">Ask someone to collaborate</h3>
-    {% if people %}
+    {% if preselect %}
     <form method="post" action="{{ url_for('circle_request') }}">{{ csrf() }}
       <label>Who</label>
-      {{ namebar('pick', picked=preselect, label='Type a name') }}
+      <input type="hidden" name="to" value="{{ preselect.id }}"><p style="margin:4px 0 12px"><strong>{{ preselect.name }}</strong> <span class="small muted">· {{ ROLES[preselect.role] }}</span></p>
       <label>Invite them to co-host (optional)</label>
       <select name="show_id"><option value="">No show, just get in touch</option>{% for s in my_shows %}<option value="{{ s.id }}">{{ s.title }}</option>{% endfor %}</select>
       <label>Message</label><textarea name="message" placeholder="Say who you are and what you have in mind"></textarea>
       <p><button>Send request</button></p>
     </form>
-    {% else %}<p class="small muted">No other members yet. When others join, they'll appear here.</p>{% endif %}
+    {% else %}<p class="small muted" style="margin:0">Search for someone above, open their page and press "Ask to collaborate".</p>{% endif %}
   </div>
 
   <div class="panel">

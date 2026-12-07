@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Search · LawHa{% endblock %}
+{% block content %}
+<div class="feed-col">
+{% with active='' %}{% include "_social_tabs.html" %}{% endwith %}
+{% if not q %}<p class="muted">Type a name, an artist, a material or a work above.</p>
+{% elif not (people or artists or works) %}<p class="muted">Nothing matches “{{ q }}” yet. Try a name, an artist or a material like “oil”.</p>
+{% else %}
+{% if terms %}<p class="small">Related: {% for t in terms %}<a href="{{ url_for('social_search', q=t) }}">{{ t }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% if people %}<h3>People</h3>
+<ul class="result-list">{% for p in people %}<li><a class="sbar-item" href="{{ url_for('member', member_id=p.id) }}"><span class="avatar">{{ p.name[0] }}</span>
+  <span class="sbar-text"><strong>{{ p.name }}</strong><span class="small muted">{{ ROLES[p.role] }}{% if p.location %} · {{ p.location }}{% endif %}</span></span></a></li>{% endfor %}</ul>{% endif %}
+{% if artists %}<h3>Artists</h3>
+<ul class="result-list">{% for a in artists %}<li><a class="sbar-item" href="{{ url_for('artist', artist_id=a.id) }}"><span class="avatar">{{ a.name[0] }}</span>
+  <span class="sbar-text"><strong>{{ a.name }}</strong><span class="small muted">{{ 'On LawHa' if a.user_id else 'Not on LawHa yet' }}{% if a.location %} · {{ a.location }}{% endif %}</span></span></a></li>{% endfor %}</ul>{% endif %}
+{% if works %}<h3>Works</h3>
+<ul class="result-list">{% for w in works %}{% set src = work_img(w, size=800) %}<li><a class="sbar-item" href="{{ url_for('artwork', work_id=w.id) }}"><span class="sbar-thumb">{% if src %}<img src="{{ src }}" alt="">{% endif %}</span>
+  <span class="sbar-text"><strong>{{ w.title or 'Untitled' }}</strong><span class="small muted">{{ w.artist_name or 'Artist unknown' }}{% if w.medium %} · {{ w.medium }}{% endif %}</span></span></a></li>{% endfor %}</ul>{% endif %}
+{% endif %}
+</div>
+{% endblock %}

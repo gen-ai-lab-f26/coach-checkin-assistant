@@ -469,9 +469,17 @@ expect("the name bar finds people as you type, never private members or yourself
        (found(host, "sample g"), found(host, "Hidden"), found(host, ""), "Sample Collector" in found(gallery, "sample"),
         "Sample Collector" in found(host, "sample")),
        (["Sample Gallery"], [], [], True, False))
-expect("Social has a name bar, not a list of everyone",
-       all("namebar" in pg and "<select name=\"to\"" not in pg and "Choose a member" not in pg and "Sample Gallery" not in pg
+expect("Social has one search bar at the top, not an email-style 'to' box or a list of everyone",
+       all('class="sbar"' in pg and "<select name=\"to\"" not in pg and "New message to" not in pg and "Sample Gallery" not in pg
            for pg in (circle_page, host.get("/social/messages").get_data(as_text=True))), True)
+sug = lambda c, q: c.get("/social/search/suggest?q=" + q).get_json()
+kinds = {(x["kind"], x["label"]) for x in sug(host, "sample")}
+expect("typing shows matching people and a 'search for' line; never private members or yourself",
+       (("Person", "Sample Gallery") in kinds, ("Search", "Search for \u201csample\u201d") in kinds,
+        any(l == "Hidden Name" for _, l in kinds), any(l == "Sample Collector" for _, l in kinds)), (True, True, False, False))
+expect("the search needs you to be signed in", client().get("/social/search?q=a").status_code, 302)
+mp_g = host.get(f"/members/{con.execute('SELECT id FROM users WHERE email=?', ('gallery@example.com',)).fetchone()[0]}").get_data(as_text=True)
+expect("a person's page has Message and Ask to collaborate", "Message</a>" in mp_g and "Ask to collaborate</a>" in mp_g)
 expect("a % or _ in the name bar matches only that character", found(host, "%"), [])
 expect("the name bar needs you to be signed in", client().get("/people/search?q=a").status_code, 302)
 gid = con.execute("SELECT id FROM users WHERE email='gallery@example.com'").fetchone()[0]
@@ -616,6 +624,12 @@ expect("grids get a lighter copy; the full photo stays for zooming", (full.statu
 expect("odd sizes are ignored (the full photo is sent)", anon.get(f"/media/work/{pub}/photo?w=123").data, full.data)
 apg = anon.get(f"/artworks/{pub}").get_data(as_text=True)
 expect("a work's page has 'see it up close' with the full photo", 'data-zoom="/media/work/' in apg and "zoom.js" in apg)
+con.execute("UPDATE works SET medium='Oil on canvas' WHERE id=?", (pub,)); con.execute("UPDATE works SET medium='Oil on secret board' WHERE id=?", (wid,)); con.commit()
+sr = {(x["kind"], x["label"]) for x in sug(gallery, "oil")}
+page = gallery.get("/social/search?q=oil").get_data(as_text=True)
+expect("search terms pop up (materials) and shared works show; private works never do",
+       (("Word", "Oil on canvas") in sr, any(k == "Work" for k, _ in sr), any("secret" in l for _, l in sr),
+        f"/artworks/{pub}" in page, f"/artworks/{wid}" in page), (True, True, False, True, False))
 coll = host.get("/collection").get_data(as_text=True)
 inv = host.get("/inventory").get_data(as_text=True)
 expect("My collection shows shared works as tiles with Arrange; Inventory lists every work with Export",

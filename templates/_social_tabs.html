@@ -1,4 +1,9 @@
 <p class="kicker">Social</p>
+<form class="sbar" method="get" action="{{ url_for('social_search') }}" role="search" data-suggest="{{ url_for('social_search_suggest') }}">
+  <input type="search" name="q" class="sbar-input" value="{{ q or '' }}" placeholder="Search people, artists, works, materials" autocomplete="off" aria-label="Search LawHa">
+  <ul class="sbar-results" role="listbox" hidden></ul>
+</form>
+<script src="{{ url_for('static', filename='socialsearch.js') }}" defer></script>
 <nav class="subtabs" aria-label="Social">
   <a href="{{ url_for('social_messages') }}" class="{{ 'on' if active == 'messages' }}">Messages{% if unread %} <span class="count">{{ unread }}</span>{% endif %}</a>
   <a href="{{ url_for('circle') }}" class="{{ 'on' if active == 'collaborate' }}">Collaborate</a>

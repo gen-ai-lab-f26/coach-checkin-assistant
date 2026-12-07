@@ -18,7 +18,7 @@
   </div>
   <p class="small muted" style="margin-bottom:0">The AI only reads your profile, the works you share and your posts. Nothing private.</p>
 </div>
-{% elif me %}<p><a class="button small-btn" href="{{ url_for('social_thread', other_id=m.id) }}">Message</a></p>{% endif %}
+{% elif me %}<p class="row"><a class="button small-btn" href="{{ url_for('social_thread', other_id=m.id) }}">Message</a><a class="button quiet small-btn" href="{{ url_for('circle', to=m.id) }}#ask">Ask to collaborate</a></p>{% endif %}
 {% if m.inventory_public %}<p><a class="button quiet small-btn" href="{{ url_for('member_inventory', member_id=m.id) }}">See {{ 'my' if mine else m.name ~ "'s" }} whole inventory</a></p>{% endif %}
 {% if works %}{{ tiles(works, look) }}{% else %}<p class="muted">No shared works yet.</p>{% endif %}
 <script src="{{ url_for('static', filename='form.js') }}"></script>

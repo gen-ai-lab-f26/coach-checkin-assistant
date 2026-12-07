@@ -1633,6 +1633,57 @@ def people_search():
                     for r in rows])
 
 
+def _like(q):
+    return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def social_search_results(q, uid, limit=8):
+    """Search across LawHa for Social: people (never private ones, never you), artists with a page,
+    shared works, and matching words (materials, series) to search by. Private works are never searched."""
+    con, like = get_db(), _like(q)
+    people = con.execute(
+        "SELECT id, name, role, location FROM users WHERE id<>? AND anonymous=0 AND "
+        "(name LIKE ? ESCAPE '\\' OR location LIKE ? ESCAPE '\\' OR bio LIKE ? ESCAPE '\\') ORDER BY name LIMIT ?",
+        (uid, like, like, like, limit)).fetchall()
+    shown = {p["id"] for p in people}
+    artists = [x["a"] for x in artist_list(con, q) if x["a"]["user_id"] not in shown][:limit]   # no double for artists who joined
+    works = con.execute(
+        "SELECT * FROM works WHERE visibility='public' AND (title LIKE ? ESCAPE '\\' OR artist_name LIKE ? ESCAPE '\\' "
+        "OR medium LIKE ? ESCAPE '\\' OR series LIKE ? ESCAPE '\\') ORDER BY created DESC LIMIT ?",
+        (like, like, like, like, limit)).fetchall()
+    terms = sorted({r[0].strip() for r in con.execute(
+        "SELECT medium FROM works WHERE visibility='public' AND medium LIKE ? ESCAPE '\\' UNION "
+        "SELECT series FROM works WHERE visibility='public' AND series LIKE ? ESCAPE '\\'", (like, like)) if r[0] and r[0].strip()},
+        key=str.lower)[:4]
+    return people, artists, works, terms
+
+
+@server.get("/social/search/suggest")
+@login_required
+def social_search_suggest():
+    q = request.args.get("q", "").strip()[:40]
+    if not q:
+        return jsonify([])
+    people, artists, works, terms = social_search_results(q, current_user()["id"], 5)
+    out = [{"kind": "Search", "label": f"Search for \u201c{q}\u201d", "url": url_for("social_search", q=q)}]
+    out += [{"kind": "Person", "label": p["name"], "about": " · ".join(x for x in (ROLES.get(p["role"], ""), p["location"] or "") if x),
+             "url": url_for("member", member_id=p["id"])} for p in people]
+    out += [{"kind": "Artist", "label": a["name"], "about": "Artist" + ("" if a["user_id"] else " · not on LawHa yet"),
+             "url": url_for("artist", artist_id=a["id"])} for a in artists]
+    out += [{"kind": "Word", "label": t, "about": "Works in this", "url": url_for("social_search", q=t)} for t in terms]
+    out += [{"kind": "Work", "label": w["title"] or "Untitled", "about": w["artist_name"] or "Artist unknown",
+             "img": work_img(w, size=800), "url": url_for("artwork", work_id=w["id"])} for w in works]
+    return jsonify(out)
+
+
+@server.get("/social/search")
+@login_required
+def social_search():
+    q = request.args.get("q", "").strip()[:40]
+    people, artists, works, terms = social_search_results(q, current_user()["id"], 30) if q else ([], [], [], [])
+    return render_template("social_search.html", q=q, people=people, artists=artists, works=works, terms=terms)
+
+
 @server.get("/social")
 @login_required
 def social():
