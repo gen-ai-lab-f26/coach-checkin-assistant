@@ -15,12 +15,14 @@ Locked down:
 import datetime
 import functools
 import json
+import math
 from urllib.parse import urlparse
 import os
 import re
 import secrets
 import time
 import base64
+import io
 from pathlib import Path
 
 from flask import (Flask, abort, flash, g, redirect, render_template, request, send_file, session, url_for)
@@ -29,6 +31,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import db
 import extract
 import matching
+import scan
 from core import call_model
 from guardrails import FACT_FIELDS, check, facts_line, find_flags, input_corpus, ready_to_publish
 from privacy import PhotoError, clean_photo, crop_photo, small_data_url
@@ -173,7 +176,8 @@ server.add_template_filter(lambda s: json.loads(s or "{}"), "fromjson")
 @server.context_processor
 def inject():
     return {"me": current_user(), "csrf_token": session.get("csrf", ""), "ROLES": ROLES, "SOURCES": SOURCES,
-            "FIELD_LABELS": FIELD_LABELS, "FORM_SOURCES": FORM_SOURCES, "MEDIUMS": MEDIUMS, "display_name": display_name, "work_img": work_img,
+            "FIELD_LABELS": FIELD_LABELS, "FORM_SOURCES": FORM_SOURCES, "MEDIUMS": MEDIUMS, "PHOTO_STYLES": PHOTO_STYLES, "BOX_SHAPES": BOX_SHAPES,
+            "photo_style_of": photo_style_of, "display_name": display_name, "work_img": work_img,
             "plain_reason": plain_reason, "samples_on": db.samples_on()}
 
 
@@ -235,6 +239,97 @@ def work_img(w, token=""):
     return ""
 
 
+PHOTO_STYLES = {"frame": "With frame", "noframe": "Without frame"}
+# The box the photo sits in, like a phone's photo editor: the artwork's own shape (from its size),
+# or a fixed shape picked from a small dropdown. width / height.
+BOX_SHAPES = {"fit": "The artwork's shape", "square": "Square", "tall": "Tall (4:5)", "wide": "Wide (3:2)"}
+FIXED_SHAPES = {"square": 1.0, "tall": 0.8, "wide": 1.5}
+BOX_BACKGROUND = (244, 241, 236)          # soft paper colour around a work zoomed out to fit
+SHOWN_SIDE = 3200
+
+
+def styled_photo(original: str, style: str, hint=None):
+    """Makes the photo people see from the owner's original: a straightened "scan", with or without
+    the frame. Returns (file name shown, list of photo problems)."""
+    raw = (db.UPLOADS / original).read_bytes()
+    try:
+        r = scan.make_scan(raw, hint, keep_frame=(style != "noframe"))
+    except Exception:
+        return original, []
+    out = r["scan"]
+    if out is None and hint:              # edges not found: fall back to the AI's box
+        try:
+            out = crop_photo(raw, hint)
+        except Exception:
+            out = None
+    if out is None:
+        return original, r["problems"]
+    name = secrets.token_hex(16) + ".jpg"
+    (db.UPLOADS / name).write_bytes(out)
+    return name, r["problems"]
+
+
+def art_aspect(size_text: str, photo_aspect: float) -> float:
+    """The artwork's shape (width / height) from its size, e.g. "100 x 70 cm". Sizes are written either
+    way round, so we take whichever reading is closer to the photo. No size: the photo's own shape."""
+    nums = [float(n.replace(",", ".")) for n in re.findall(r"\d+(?:[.,]\d+)?", size_text or "")]
+    nums = [n for n in nums if n > 0][:2]
+    if len(nums) < 2:
+        return photo_aspect
+    a, b = nums[0] / nums[1], nums[1] / nums[0]
+    return a if abs(math.log(a / photo_aspect)) <= abs(math.log(b / photo_aspect)) else b
+
+
+def view_from(f) -> dict:
+    """Where the owner put the photo in its box: shape, zoom (1 = the whole work fits) and the centre
+    of the view as fractions of the photo. Empty when they didn't move anything."""
+    shape = f.get("view_shape", "fit")
+    shape = shape if shape in BOX_SHAPES else "fit"
+    def num(k, lo, hi, default):
+        try:
+            v = float(f.get(k, "") or default)
+        except ValueError:
+            v = default
+        return max(lo, min(hi, v)) if math.isfinite(v) else default
+    v = {"shape": shape, "zoom": round(num("view_zoom", 1, 5, 1), 3),
+         "x": round(num("view_x", 0, 1, 0.5), 4), "y": round(num("view_y", 0, 1, 0.5), 4)}
+    return {} if v == {"shape": "fit", "zoom": 1, "x": 0.5, "y": 0.5} else v
+
+
+def view_box(W, H, aspect, zoom, x, y):
+    """The part of the photo the box shows, in photo pixels: (left, top, width, height). At zoom 1 the
+    whole photo fits inside the box; zooming in cuts in. The same sums run in the browser preview."""
+    if W / H > aspect:
+        vw, vh = W, W / aspect
+    else:
+        vw, vh = H * aspect, H
+    vw, vh = vw / zoom, vh / zoom
+    cx = W / 2 if vw >= W else min(max(x * W, vw / 2), W - vw / 2)
+    cy = H / 2 if vh >= H else min(max(y * H, vh / 2), H - vh / 2)
+    return cx - vw / 2, cy - vh / 2, vw, vh
+
+
+def framed(name: str, view: dict, size_text: str = "") -> str:
+    """Puts a scan in its box the way the owner placed it. Returns the new file (or the same one)."""
+    if not view:
+        return name
+    from PIL import Image
+    img = Image.open(db.UPLOADS / name).convert("RGB")
+    W, H = img.size
+    aspect = FIXED_SHAPES.get(view.get("shape")) or art_aspect(size_text, W / H)
+    left, top, vw, vh = view_box(W, H, aspect, view.get("zoom", 1), view.get("x", 0.5), view.get("y", 0.5))
+    box = Image.new("RGB", (max(1, round(vw)), max(1, round(vh))), BOX_BACKGROUND)
+    box.paste(img, (round(-left), round(-top)))
+    box.thumbnail((SHOWN_SIDE, SHOWN_SIDE))
+    out = secrets.token_hex(16) + ".jpg"
+    box.save(db.UPLOADS / out, "JPEG", quality=92)
+    return out
+
+
+def photo_style_of(w) -> str:
+    return w["photo_style"] if w["photo_style"] in PHOTO_STYLES else "frame"
+
+
 def save_upload(file_storage) -> str:
     """Cleans an uploaded photo (no GPS/camera data) and stores it in private/uploads."""
     raw = file_storage.read()
@@ -275,17 +370,28 @@ def can_see_work(w, token=""):
 @server.get("/media/work/<int:work_id>/<kind>")
 def media(work_id, kind):
     w = get_db().execute("SELECT * FROM works WHERE id=?", (work_id,)).fetchone()
-    if not w or kind not in ("photo", "paperwork"):
+    if not w or kind not in ("photo", "paperwork", "scan"):
         abort(404)
     u = current_user()
-    if kind == "paperwork":
+    if kind in ("paperwork", "scan"):
         if not (u and w["owner_id"] == u["id"]):     # receipts and certificates: owner only
             abort(404)
     elif not can_see_work(w, request.args.get("t", "")):
         abort(404)
-    f = w["photo_file"] if kind == "photo" else w["paperwork_file"]
+    f = {"photo": w["photo_file"], "scan": w["photo_scan"] or w["photo_file"], "paperwork": w["paperwork_file"]}[kind]
     if not f:
         abort(404)
+    style = request.args.get("style")
+    if kind == "scan" and style in PHOTO_STYLES and style != w["photo_style"]:
+        # a preview of the other look (with or without the frame), made on the spot and not saved
+        raw = (db.UPLOADS / (w["photo_original"] or f)).read_bytes()
+        try:
+            made = scan.make_scan(raw, keep_frame=(style != "noframe"))["scan"]
+        except Exception:
+            made = None
+        resp = send_file(io.BytesIO(made or raw), mimetype="image/jpeg")
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
     resp = send_file(db.UPLOADS / f, mimetype="image/jpeg")
     resp.headers["Cache-Control"] = "no-store" if w["visibility"] != "public" else "private, max-age=300"
     return resp
@@ -546,20 +652,20 @@ def work_new():
                 filled.append(name)
         guesses = {n: g for n, g in read["guesses"].items() if n in values and not values[n]}
         sources = {n: ("memory" if values[n] else "estimate" if n in guesses else "unknown") for n in FACT_FIELDS}
-        original = None
-        if raw and read["crop"] and f.get("crop", "1") == "1":   # crop to just the artwork, keep the original
-            try:
-                cropped = secrets.token_hex(16) + ".jpg"
-                (db.UPLOADS / cropped).write_bytes(crop_photo(raw, read["crop"]))
-                photo, original = cropped, photo
-            except Exception:
-                pass
+        original, style, problems = None, f.get("photo_style", "frame"), []
+        style = style if style in PHOTO_STYLES else "frame"
+        if photo:                              # a clean "scan" of the artwork; the original is kept
+            shown, problems = styled_photo(photo, style, read["crop"])
+            if shown != photo:
+                photo, original = shown, photo
         con = get_db()
         cols = [COLUMN[n] for n in FACT_FIELDS]
-        cur = con.execute(f"INSERT INTO works (owner_id, {', '.join(cols)}, sources, guesses, notes, visibility, photo_file, photo_original, paperwork_file)"
-                          f" VALUES (?{', ?' * len(cols)}, ?, ?, ?, 'private', ?, ?, ?)",
+        cur = con.execute(f"INSERT INTO works (owner_id, {', '.join(cols)}, sources, guesses, notes, visibility, photo_file,"
+                          f" photo_scan, photo_original, photo_style, photo_check, paperwork_file)"
+                          f" VALUES (?{', ?' * len(cols)}, ?, ?, ?, 'private', ?, ?, ?, ?, ?, ?)",
                           [current_user()["id"]] + [values[n] for n in FACT_FIELDS]
-                          + [json.dumps(sources), json.dumps(guesses), comments, photo, original, papers])
+                          + [json.dumps(sources), json.dumps(guesses), comments, photo, photo, original, style,
+                             json.dumps(problems), papers])
         con.commit()
         want = "public" if f.get("visibility") == "public" else "private"
         return redirect(url_for("work_form", work_id=cur.lastrowid, review=1, want=want, filled=",".join(filled)))
@@ -603,17 +709,36 @@ def work_form(work_id=None):
             con.execute(f"UPDATE works SET {sets}, sources=?, guesses=?, notes=?, visibility=? WHERE id=?",
                         [values[n] for n in FACT_FIELDS] + [json.dumps(sources), json.dumps(guesses),
                                                            f.get("notes", "").strip()[:2000], vis, w["id"]])
-            if f.get("use_original") == "1" and w["photo_original"] and not photo:   # undo the crop
-                (db.UPLOADS / w["photo_file"]).unlink(missing_ok=True)
-                con.execute("UPDATE works SET photo_file=photo_original, photo_original=NULL WHERE id=?", (w["id"],))
-            for col, new in (("photo_file", photo), ("paperwork_file", papers)):
-                if new:
-                    if w[col]:
-                        (db.UPLOADS / w[col]).unlink(missing_ok=True)
-                    con.execute(f"UPDATE works SET {col}=? WHERE id=?", (new, w["id"]))
-            if photo and w["photo_original"]:     # a new photo replaces the old one and its original
-                (db.UPLOADS / w["photo_original"]).unlink(missing_ok=True)
-                con.execute("UPDATE works SET photo_original=NULL WHERE id=?", (w["id"],))
+            if papers:
+                if w["paperwork_file"]:
+                    (db.UPLOADS / w["paperwork_file"]).unlink(missing_ok=True)
+                con.execute("UPDATE works SET paperwork_file=? WHERE id=?", (papers, w["id"]))
+            style = f.get("photo_style") if f.get("photo_style") in PHOTO_STYLES else photo_style_of(w)
+            view = {} if photo else view_from(f)
+            old_view = json.loads(w["photo_adjust"] or "{}")
+            refit = view and view.get("shape") == "fit" and typed["size"] != (w["size"] or "")
+            files = {"original": w["photo_original"] or w["photo_file"], "scan": w["photo_scan"] or w["photo_file"],
+                     "shown": w["photo_file"]}
+            problems, changed = None, False
+            if photo:                         # a new photo: new scan, no adjustments yet
+                files["original"] = photo
+                files["scan"], problems = styled_photo(photo, style)
+                changed = True
+            elif w["photo_file"] and style != w["photo_style"]:   # same photo, new look (or first scan)
+                files["scan"], problems = styled_photo(files["original"], style)
+                changed = True
+            if files["scan"] and (changed or view != old_view or refit):
+                files["shown"] = framed(files["scan"], view, typed["size"])
+                keep = set(files.values())
+                for old in {w["photo_file"], w["photo_scan"], w["photo_original"]} - keep - {None}:
+                    (db.UPLOADS / old).unlink(missing_ok=True)
+                con.execute("UPDATE works SET photo_file=?, photo_scan=?, photo_original=?, photo_style=?, photo_adjust=? WHERE id=?",
+                            (files["shown"], files["scan"], files["original"] if files["original"] != files["shown"] else None,
+                             style, json.dumps(view), w["id"]))
+            if problems is not None:
+                con.execute("UPDATE works SET photo_check=? WHERE id=?", (json.dumps(problems), w["id"]))
+                if photo and problems:
+                    flash("Your photo is saved, but it could be better: " + " ".join(problems))
             wid = w["id"]
         else:
             cur = con.execute(f"INSERT INTO works (owner_id, {', '.join(cols)}, sources, notes, visibility, photo_file, paperwork_file)"
@@ -640,7 +765,7 @@ def work_delete(work_id):
     con = get_db()
     con.execute("DELETE FROM show_works WHERE work_id=?", (w["id"],))
     con.execute("DELETE FROM works WHERE id=?", (w["id"],))
-    for col in ("photo_file", "photo_original", "paperwork_file"):
+    for col in ("photo_file", "photo_scan", "photo_original", "paperwork_file"):
         if w[col]:
             (db.UPLOADS / w[col]).unlink(missing_ok=True)
     con.commit()

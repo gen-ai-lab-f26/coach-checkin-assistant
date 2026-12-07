@@ -2,7 +2,7 @@
 
 - Photos: only real images (JPEG, PNG, WebP) under the size limit are accepted. Each one is
   re-drawn from its pixels, which drops GPS location, camera and date metadata, and is
-  shrunk to at most 2000 px on the long side, before anything is stored or sent.
+  shrunk to at most 3200 px on the long side, before anything is stored or sent.
 """
 import base64
 import binascii
@@ -11,7 +11,7 @@ import io
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB per photo
-MAX_SIDE = 2000
+MAX_SIDE = 3200
 ALLOWED_FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp", "MPO": "image/jpeg"}
 Image.MAX_IMAGE_PIXELS = 60_000_000  # refuse absurdly large images ("decompression bombs")
 
@@ -45,7 +45,7 @@ def clean_photo(data_url: str) -> str:
     clean = Image.new("RGB", img.size)  # a fresh image: pixels only, no EXIF, GPS, XMP or ICC
     clean.paste(img)
     out = io.BytesIO()
-    clean.save(out, format="JPEG", quality=88, optimize=True)
+    clean.save(out, format="JPEG", quality=92, optimize=True)
     return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
 
 
@@ -70,7 +70,7 @@ def crop_photo(raw: bytes, box, pad: float = 0.02) -> bytes:
     area = (max(0, int((l - pad) * w)), max(0, int((t - pad) * h)),
             min(w, int((r + pad) * w)), min(h, int((b + pad) * h)))
     out = io.BytesIO()
-    img.convert("RGB").crop(area).save(out, "JPEG", quality=88)
+    img.convert("RGB").crop(area).save(out, "JPEG", quality=92)
     return out.getvalue()
 
 

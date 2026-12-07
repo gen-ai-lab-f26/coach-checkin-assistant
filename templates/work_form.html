@@ -9,17 +9,28 @@
 <form method="post" enctype="multipart/form-data" class="panel">{{ csrf() }}
   <div class="two">
     <div><label for="photo">Photo of the work</label>
-      {% if w and w.photo_file %}<img src="{{ url_for('media', work_id=w.id, kind='photo') }}" alt="" style="max-height:160px;margin-bottom:8px">{% endif %}
       <div data-photo>
       <input id="photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp">
-      <div class="photo-buttons row" hidden><button type="button" class="quiet" data-pick="camera">Take a photo</button><button type="button" class="quiet" data-pick="library">Choose a photo</button></div>
+      <div class="photo-buttons row" hidden><button type="button" class="quiet" data-pick>{{ 'New photo' if w and w.photo_file else 'Add photo' }}</button></div>
       <img class="photo-preview" alt="Preview of your photo" hidden></div>
-      {% if w and w.photo_original %}<label class="inline small"><input type="checkbox" name="use_original" value="1"> LawHa cropped this to just the artwork. Use my original photo instead</label>{% endif %}</div>
+      {% if w and w.photo_file %}
+      {% set problems = (w.photo_check or '[]')|fromjson %}
+      {% if problems %}<div class="photo-check" role="status"><strong>Photo check:</strong> {% for p in problems %}{{ p }} {% endfor %}<br>A retake gives a cleaner scan: use "New photo" above.</div>{% endif %}
+      {% set view = (w.photo_adjust or '{}')|fromjson %}
+      <div class="framer" data-framer data-style="{{ w.photo_style }}">
+        <div class="row framer-top">
+          {% for k, v in PHOTO_STYLES.items() %}<label class="inline small"><input type="radio" name="photo_style" value="{{ k }}" data-src="{{ url_for('media', work_id=w.id, kind='scan', style=k) }}" {{ 'checked' if photo_style_of(w) == k }}> {{ v }}</label>{% endfor %}
+          <select name="view_shape" class="framer-shape" aria-label="Shape of the box">{% for k, v in BOX_SHAPES.items() %}<option value="{{ k }}" {{ 'selected' if view.get('shape', 'fit') == k }}>{{ v }}</option>{% endfor %}</select>
+        </div>
+        <div class="framer-stage"><img src="{{ url_for('media', work_id=w.id, kind='scan', style=photo_style_of(w)) }}" alt="Your photo in its box" draggable="false"></div>
+        <input type="hidden" name="view_zoom" value="{{ view.get('zoom', '') }}"><input type="hidden" name="view_x" value="{{ view.get('x', '') }}"><input type="hidden" name="view_y" value="{{ view.get('y', '') }}">
+        <p class="small muted">Pinch or scroll to zoom, drag to move. The box takes the artwork's shape from its size.</p>
+      </div>{% endif %}</div>
     <div><label for="paperwork">Paperwork photo (optional): receipt, invoice or certificate</label>
       {% if w and w.paperwork_file %}<p class="small"><span class="badge">Has paperwork</span> Only you can see it.</p>{% endif %}
       <div data-photo>
       <input id="paperwork" type="file" name="paperwork" accept="image/jpeg,image/png,image/webp">
-      <div class="photo-buttons row" hidden><button type="button" class="quiet" data-pick="camera">Photograph it</button><button type="button" class="quiet" data-pick="library">Choose a photo</button></div>
+      <div class="photo-buttons row" hidden><button type="button" class="quiet" data-pick>{{ 'New photo' if w and w.photo_file else 'Add photo' }}</button></div>
       <img class="photo-preview" alt="Preview of your photo" hidden></div></div>
   </div>
   <p class="small muted">Location and camera details are removed from photos before they're saved. Photos are kept privately and only shown to the people you choose.</p>

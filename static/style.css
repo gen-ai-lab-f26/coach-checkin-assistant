@@ -170,3 +170,21 @@ footer.site { background: var(--stone-100); border-top: 1px solid var(--stone-20
 .edition { gap: 8px; align-items: center; flex-wrap: nowrap; }
 .edition input { max-width: 90px; }
 .photo-preview[hidden], [hidden] { display: none !important; }
+.photo-style { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.photo-style legend { padding: 0; margin-bottom: 4px; color: var(--muted); }
+.photo-check { background: #fff8e6; border: 1px solid #d9b46a; color: #6b4600; padding: 10px 12px; margin: 8px 0; font-size: 14px; }
+/* the always-visible "add a work" button */
+.fab { position: fixed; right: 22px; bottom: 22px; display: inline-flex; align-items: center; gap: 8px; padding: 0 22px 0 18px;
+  height: 54px; border-radius: 27px; background: var(--stone-900, #1d1d1b); color: #fff; font: 500 16px/1 var(--sans, system-ui);
+  text-decoration: none; box-shadow: 0 6px 18px rgba(0,0,0,.25); z-index: 20; }
+.fab span { font-size: 28px; font-weight: 300; line-height: 1; }
+.fab-space { height: 72px; }
+.fab:hover, .fab:focus { background: #000; color: #fff; }
+
+.framer { margin: 10px 0; }
+.framer-top { align-items: center; gap: 12px; flex-wrap: wrap; }
+.framer-shape { width: auto; font-size: 13px; padding: 4px 8px; margin: 0; }
+.framer-stage { position: relative; overflow: hidden; width: 100%; max-width: 420px; aspect-ratio: 1; margin: 8px 0 4px;
+  background: rgb(244, 241, 236); touch-action: none; cursor: grab; user-select: none; }
+.framer-stage:active { cursor: grabbing; }
+.framer-stage img { position: absolute; max-width: none; max-height: none; pointer-events: none; }

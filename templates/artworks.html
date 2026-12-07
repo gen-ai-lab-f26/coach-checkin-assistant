@@ -9,4 +9,5 @@
 </form>
 {% if works %}<div class="grid">{% for w in works %}{{ work_card(w) }}{% endfor %}</div>
 {% else %}<p class="muted">No works match that. Try a different search.</p>{% endif %}
+<div class="fab-space"></div><a class="fab" href="{{ url_for('work_new') }}" ><span aria-hidden="true">+</span> Add a work</a>
 {% endblock %}

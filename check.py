@@ -113,7 +113,10 @@ original = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 expect("test photo really has GPS before cleaning", 0x8825 in Image.open(buf).getexif())
 cleaned = Image.open(io.BytesIO(base64.b64decode(clean_photo(original).split(",", 1)[1])))
 expect("cleaned photo has no GPS or camera data", len(cleaned.getexif()), 0)
-expect("cleaned photo is shrunk to 2000 px", max(cleaned.size), 2000)
+expect("a 3000 px photo keeps its full size (photos stay sharp)", max(cleaned.size), 3000)
+huge = io.BytesIO(); Image.new("RGB", (5000, 2500), (90, 60, 30)).save(huge, "JPEG")
+expect("a very large photo is shrunk to 3200 px",
+       max(Image.open(io.BytesIO(base64.b64decode(clean_photo("data:image/jpeg;base64," + base64.b64encode(huge.getvalue()).decode()).split(",", 1)[1]))).size), 3200)
 
 
 def refused(data_url):
@@ -213,6 +216,46 @@ expect("a comment in another language keeps the owner's words ('Huile sur toile'
 expect("size is never guessed from a photo alone (no scale)", "size" in fr["guesses"], False)
 expect("a crop that would keep almost the whole photo is skipped", extract._crop_box([0, 0, 1, 0.99]), None)
 
+print("\n— Photo scans and the photo check —")
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+import scan  # noqa: E402
+
+
+def wall_photo(blur=0, dark=False):
+    """A made-up phone photo: a framed picture on a wall, taken a little from the side."""
+    art = np.zeros((600, 800, 3), np.uint8)
+    art[:] = (20, 20, 20)                                     # black frame
+    art[30:570, 30:770] = (60, 140, 200)                      # the picture
+    cv2.circle(art, (400, 300), 150, (30, 200, 240), -1)
+    for i in range(0, 800, 40):
+        cv2.line(art, (i, 30), (i + 60, 570), (200, 80, 40), 3)
+    art[:30], art[570:], art[:, :30], art[:, 770:] = (20, 20, 20), (20, 20, 20), (20, 20, 20), (20, 20, 20)
+    room = np.full((1500, 2000, 3), (225, 225, 228), np.uint8)
+    src = np.float32([[0, 0], [800, 0], [800, 600], [0, 600]])
+    dst = np.float32([[520, 380], [1480, 420], [1470, 1130], [530, 1100]])
+    m = cv2.getPerspectiveTransform(src, dst)
+    warped = cv2.warpPerspective(art, m, (2000, 1500))
+    mask = cv2.warpPerspective(np.full((600, 800), 255, np.uint8), m, (2000, 1500))
+    room[mask > 0] = warped[mask > 0]
+    if blur:
+        room = cv2.GaussianBlur(room, (0, 0), blur)
+    if dark:
+        room = (room * 0.15).astype(np.uint8)
+    return cv2.imencode(".jpg", room)[1].tobytes()
+
+
+framed = scan.make_scan(wall_photo())
+flat = cv2.imdecode(np.frombuffer(framed["scan"], np.uint8), cv2.IMREAD_COLOR)
+expect("a photo of a framed work on a wall becomes a straightened scan, without the wall",
+       (framed["found"], abs(flat.shape[1] / flat.shape[0] - 800 / 600) < 0.08, int(flat[:, :, 0].mean()) < 150), (True, True, True))
+bare = scan.make_scan(wall_photo(), keep_frame=False)
+inner = cv2.imdecode(np.frombuffer(bare["scan"], np.uint8), cv2.IMREAD_COLOR)
+expect("'without the frame' trims the frame away", (bare["framed"], int(inner[:8].mean()) > 60), (True, True))
+expect("a sharp, well-lit photo passes the photo check", framed["problems"], [])
+expect("a blurry photo is caught and a retake suggested", any("blurry" in p for p in scan.make_scan(wall_photo(blur=6))["problems"]))
+expect("a dark photo is caught", any("too dark" in p for p in scan.quality(cv2.imdecode(np.frombuffer(wall_photo(dark=True), np.uint8), 1))))
+
 print("\n— The app: browsing, accounts, privacy, shows, collaboration —")
 
 
@@ -249,8 +292,9 @@ expect("passwords are stored scrambled, never as typed", "a-long-test-password" 
 
 page = host.get("/inventory/new").get_data(as_text=True)
 js = (ROOT / "static" / "photo.js").read_text(encoding="utf-8")
-expect("Add a work offers 'Take a photo' (opens the phone camera) and 'Choose a photo'",
-       'data-pick="camera"' in page and 'data-pick="library"' in page and '"capture", "environment"' in js)
+expect("Add a work has one 'Add photo' button and a With frame / Without frame choice, nothing more",
+       (page.count("data-pick>"), "Add photo" in page, 'value="frame"' in page, 'value="noframe"' in page, 'value="original"' in page),
+       (2, True, True, True, False))
 r = post(host, "/inventory/new", {
     "artist": "Laila Haddad", "title": "Blue Courtyard", "year": "", "visibility": "public",
     "comments": "Oil on canvas, 91 × 61 cm. I bought it from a small gallery in Beirut. It hangs in the hallway.",
@@ -307,12 +351,41 @@ expect("medium 'Other' keeps the owner's own words; edition boxes save as 12/50"
        (g["medium"], g["edition"], g["series"]), ("Screen print with gold leaf", "12/50", "Gardens"))
 page = anon.get(f"/artworks/{g['id']}").get_data(as_text=True)
 expect("a guess the owner hasn't confirmed never shows on the public page", "Test Guess Artist" not in page and "Gardens" in page)
-post(host, f"/inventory/{g['id']}/edit", dict(form, src_artist="memory", medium_pick="Screen print", use_original="1"))
+post(host, f"/inventory/{g['id']}/edit", dict(form, src_artist="memory", medium_pick="Screen print"))
 g = con.execute("SELECT * FROM works WHERE id=?", (g["id"],)).fetchone()
 expect("once the owner confirms a guess, it becomes their fact",
        (g["artist_name"], g["medium"], json.loads(g["guesses"])), ("Test Guess Artist", "Screen print", {}))
-expect("'use my original photo' undoes the crop", (g["photo_original"], Image.open(lawha_db.UPLOADS / g["photo_file"]).size[0]),
-       (None, 2000))
+r = post(host, "/inventory/new", {"title": "Wall Test", "photo_style": "noframe",
+                                  "photo": (io.BytesIO(wall_photo(blur=6)), "wall.jpg")}, content_type="multipart/form-data")
+v = con.execute("SELECT * FROM works WHERE title='Wall Test'").fetchone()
+expect("Artworks has a button that says 'Add a work'; Inventory keeps just its one at the top",
+       ('class="fab"' in (pg := host.get("/artworks").get_data(as_text=True)) and "Add a work</a>" in pg,
+        host.get("/inventory").get_data(as_text=True).count("Add a work</a>")), (True, 1))
+wid_crop = con.execute("SELECT id FROM works WHERE title='Garden Print'").fetchone()["id"]
+before = con.execute("SELECT * FROM works WHERE id=?", (wid_crop,)).fetchone()
+post(host, f"/inventory/{wid_crop}/edit", dict(form, src_artist="memory", view_shape="square", view_zoom="2", view_x="0.3", view_y="0.5"))
+after = con.execute("SELECT * FROM works WHERE id=?", (wid_crop,)).fetchone()
+sq = Image.open(lawha_db.UPLOADS / after["photo_file"]).size
+expect("the owner can zoom and move a posted work's photo in a square box (scan and original kept)",
+       (json.loads(after["photo_adjust"])["shape"], abs(sq[0] - sq[1]) <= 1, after["photo_scan"] is not None, after["photo_original"] is not None),
+       ("square", True, True, True))
+post(host, f"/inventory/{wid_crop}/edit", dict(form, src_artist="memory", view_shape="fit", view_zoom="1.2", view_x="0.5", view_y="0.5"))
+fit = Image.open(lawha_db.UPLOADS / con.execute("SELECT photo_file FROM works WHERE id=?", (wid_crop,)).fetchone()[0]).size
+expect("'the artwork's shape' box follows its size (50 x 70 cm)", round(min(fit) / max(fit), 2), round(50 / 70, 2))
+expect("the artwork's shape reads a size either way round",
+       [round(lawha.art_aspect(s_, a_), 3) for s_, a_ in (("100 x 70 cm", 1.4), ("70 × 100", 1.4), ("70 x 100 cm", 0.7), ("", 0.8))],
+       [1.429, 1.429, 0.7, 0.8])
+expect("at zoom 1 the whole photo fits in the box", lawha.view_box(1000, 500, 1.0, 1, 0.9, 0.9), (0, -250, 1000, 1000))
+edit_page = host.get(f"/inventory/{wid_crop}/edit").get_data(as_text=True)
+expect("the edit page has the photo box with With frame / Without frame and a small shape dropdown",
+       ("data-framer" in edit_page, "Without frame" in edit_page, 'name="view_shape"' in edit_page, "Adjust the crop" in edit_page),
+       (True, True, True, False))
+expect("the 'without frame' preview is for the owner only",
+       (host.get(f"/media/work/{wid_crop}/scan?style=noframe").status_code, anon.get(f"/media/work/{wid_crop}/scan?style=noframe").status_code),
+       (200, 404))
+expect("an added photo is saved as a scan (original kept) with its photo check",
+       (v["photo_original"] is not None, v["photo_style"], any("blurry" in p for p in json.loads(v["photo_check"]))), (True, "noframe", True))
+expect("the review screen asks for a retake when the photo is poor", "Photo check" in host.get(r.headers["Location"]).get_data(as_text=True))
 
 post(host, "/studio/new", {"title": "Our Hallway"})
 sid = con.execute("SELECT id FROM shows WHERE title='Our Hallway'").fetchone()[0]

@@ -123,7 +123,12 @@ NEW_COLUMNS = {"users": {"taste": "TEXT DEFAULT ''"},
                # Dec 7: series and numbered prints, AI first guesses (kept apart from the owner's
                # facts), and the uncropped photo when LawHa crops to the artwork.
                "works": {"series": "TEXT DEFAULT ''", "edition": "TEXT DEFAULT ''",
-                         "guesses": "TEXT DEFAULT '{}'", "photo_original": "TEXT"}}
+                         "guesses": "TEXT DEFAULT '{}'", "photo_original": "TEXT",
+                         # how the photo is shown (scan with or without frame, or the original) and
+                         # what the photo check found (blurry, too dark, glare...)
+                         "photo_style": "TEXT DEFAULT ''", "photo_check": "TEXT DEFAULT '[]'",
+                         # the scan before the owner's own turn and trims, and those adjustments
+                         "photo_scan": "TEXT", "photo_adjust": "TEXT DEFAULT '{}'"}}
 
 
 def connect(path=None) -> sqlite3.Connection:

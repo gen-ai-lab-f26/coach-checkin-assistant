@@ -1,5 +1,5 @@
-// "Take a photo" opens the phone's camera; "Choose a photo" opens the photo library or files.
-// Both fill the same upload box, and a small preview shows what will be saved.
+// One "Add photo" button: the phone itself offers the camera or the photo library.
+// A small preview shows what will be saved.
 // Without JavaScript the plain upload box still works (and phones offer the camera there too).
 document.querySelectorAll("[data-photo]").forEach(function (wrap) {
   var input = wrap.querySelector("input[type=file]");
@@ -7,11 +7,7 @@ document.querySelectorAll("[data-photo]").forEach(function (wrap) {
   wrap.querySelector(".photo-buttons").hidden = false;
   input.classList.add("visually-hidden");
   wrap.querySelectorAll("[data-pick]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      if (btn.dataset.pick === "camera") input.setAttribute("capture", "environment");
-      else input.removeAttribute("capture");
-      input.click();
-    });
+    btn.addEventListener("click", function () { input.click(); });
   });
   input.addEventListener("change", function () {
     var f = input.files && input.files[0];

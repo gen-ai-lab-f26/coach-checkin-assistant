@@ -7,11 +7,14 @@
   <label for="photo">Photo of the work</label>
   <div data-photo>
     <input id="photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp">
-    <div class="photo-buttons row" hidden><button type="button" class="quiet" data-pick="camera">Take a photo</button><button type="button" class="quiet" data-pick="library">Choose a photo</button></div>
+    <div class="photo-buttons row" hidden><button type="button" class="quiet" data-pick>Add photo</button></div>
     <img class="photo-preview" alt="Preview of your photo" hidden>
   </div>
-  <label class="inline small"><input type="checkbox" name="crop" value="1" checked> Crop the photo to just the artwork (you can switch back to your original later)</label>
-  <input type="hidden" name="crop" value="0">
+  <fieldset class="photo-style"><legend class="small">LawHa straightens your photo and trims the wall away. You can move and zoom it on the next screen.</legend>
+    <label class="inline small"><input type="radio" name="photo_style" value="frame" checked> With frame</label>
+    <label class="inline small"><input type="radio" name="photo_style" value="noframe"> Without frame</label>
+  </fieldset>
+  <p class="small muted">For the best scan: stand straight in front of the work, get all four corners in, and avoid glare.</p>
   <label for="title">Title <span class="optional">(optional)</span></label>
   <input id="title" type="text" name="title" value="{{ form.get('title','') }}" placeholder="Leave blank if you don't know">
   <label for="artist">Artist <span class="optional">(optional)</span></label>
@@ -24,7 +27,7 @@
   <details style="margin:12px 0"><summary class="small">Add a photo of a receipt or certificate (optional)</summary>
     <div data-photo>
     <input id="paperwork" type="file" name="paperwork" accept="image/jpeg,image/png,image/webp">
-    <div class="photo-buttons row" hidden><button type="button" class="quiet" data-pick="camera">Photograph it</button><button type="button" class="quiet" data-pick="library">Choose a photo</button></div>
+    <div class="photo-buttons row" hidden><button type="button" class="quiet" data-pick>Add photo</button></div>
     <img class="photo-preview" alt="Preview of your photo" hidden>
   </div>
     <p class="small muted">Only you can ever see it.</p>
