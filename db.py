@@ -110,6 +110,37 @@ CREATE TABLE IF NOT EXISTS activity (
   public INTEGER DEFAULT 1,
   created TEXT DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS posts (     -- a member's post on the Feed: a few words, maybe one of their shared works
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  body TEXT NOT NULL DEFAULT '',
+  work_id INTEGER REFERENCES works(id),
+  kind TEXT DEFAULT '',                -- for a post about a work: another angle, the artist at work...
+  photo_file TEXT,                     -- an optional photo with the post (cleaned like work photos)
+  created TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS artist_claims (  -- "this is me": an artist asking to take over their page
+  id INTEGER PRIMARY KEY,
+  artist_id INTEGER NOT NULL REFERENCES artists(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  note TEXT DEFAULT '',
+  status TEXT DEFAULT 'pending',
+  created TEXT DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (artist_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS messages (  -- one-to-one messages between members (Social > Messages)
+  id INTEGER PRIMARY KEY,
+  from_user INTEGER NOT NULL REFERENCES users(id),
+  to_user INTEGER NOT NULL REFERENCES users(id),
+  body TEXT NOT NULL,
+  read INTEGER DEFAULT 0,
+  created TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS people_matches (  -- the AI's "people to meet" picks, per member
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  data TEXT NOT NULL,
+  created TEXT DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS matches (
   user_id INTEGER PRIMARY KEY REFERENCES users(id),
   data TEXT NOT NULL,
@@ -118,8 +149,14 @@ CREATE TABLE IF NOT EXISTS matches (
 """
 
 # Columns added after the first version: older databases get them on start.
-NEW_COLUMNS = {"users": {"taste": "TEXT DEFAULT ''"},
-               "artists": {"audience": "TEXT DEFAULT ''"},
+NEW_COLUMNS = {"users": {"taste": "TEXT DEFAULT ''",
+                         # how the member's collection page looks: background colour, whole works or filled tiles
+                         "collection_look": "TEXT DEFAULT '{}'",
+                         # an AI-written summary of the member, shown only once they choose to
+                         "summary": "TEXT DEFAULT ''", "summary_public": "INTEGER DEFAULT 0", "summary_at": "TEXT"},
+               "artists": {"audience": "TEXT DEFAULT ''",
+                           # an AI-written summary from the works members shared (or the artist's own)
+                           "summary": "TEXT DEFAULT ''", "summary_at": "TEXT"},
                # Dec 7: series and numbered prints, AI first guesses (kept apart from the owner's
                # facts), and the uncropped photo when LawHa crops to the artwork.
                "works": {"series": "TEXT DEFAULT ''", "edition": "TEXT DEFAULT ''",
@@ -128,7 +165,11 @@ NEW_COLUMNS = {"users": {"taste": "TEXT DEFAULT ''"},
                          # what the photo check found (blurry, too dark, glare...)
                          "photo_style": "TEXT DEFAULT ''", "photo_check": "TEXT DEFAULT '[]'",
                          # the scan before the owner's own turn and trims, and those adjustments
-                         "photo_scan": "TEXT", "photo_adjust": "TEXT DEFAULT '{}'"}}
+                         "photo_scan": "TEXT", "photo_adjust": "TEXT DEFAULT '{}'",
+                         # "About this work": the AI's write-up for the owner only, and when it was made
+                         "about": "TEXT DEFAULT '{}'", "about_at": "TEXT",
+                         # the owner's layout of their collection: tile size and place
+                         "tile": "TEXT DEFAULT 'small'", "position": "INTEGER"}}
 
 
 def connect(path=None) -> sqlite3.Connection:

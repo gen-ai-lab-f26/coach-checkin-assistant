@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
+{% block title %}{{ name }} · Messages · LawHa{% endblock %}
+{% block content %}
+<div class="feed-col">
+{% with active='messages' %}{% include "_social_tabs.html" %}{% endwith %}
+<p><a class="small" href="{{ url_for('social_messages') }}">← All messages</a></p>
+<h2 style="margin:0 0 4px">{{ name }}</h2><p class="small muted" style="margin:0 0 16px">{{ ROLES[other.role] }}{% if other.location and not other.anonymous %} · {{ other.location }}{% endif %}</p>
+<div class="chat">
+  {% for m in msgs %}<div class="bubble {{ 'me' if m.from_user == me.id }}">{{ m.body }}<span class="t">{{ m.created[5:16]|replace('T',' ') }}</span></div>
+  {% else %}<p class="small muted">Say hello. Messages are only seen by the two of you.</p>{% endfor %}
+  <span id="end"></span>
+</div>
+<form method="post" class="row composer-row">{{ csrf() }}
+  <textarea name="body" rows="2" maxlength="2000" placeholder="Write a message" required style="flex:1;margin:0"></textarea><button type="submit">Send</button>
+</form>
+</div>
+{% endblock %}

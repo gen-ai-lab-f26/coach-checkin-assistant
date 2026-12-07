@@ -1,24 +1,37 @@
-{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
-{% block title %}Inventory · LawHa{% endblock %}
+{% extends "base.html" %}{% from "_macros.html" import csrf, tiles with context %}
+{% block title %}My collection · LawHa{% endblock %}
 {% block content %}
-<div class="section-head" style="margin-top:0"><div><p class="kicker">Private to you</p><h1 style="margin:0">Inventory</h1></div>
+<div class="section-head" style="margin-top:0"><div><p class="kicker">Private to you</p><h1 style="margin:0">My collection</h1></div>
 <a class="button" style="color:#fff" href="{{ url_for('work_new') }}">Add a work</a></div>
 <p class="muted">A record of the works you own or made: photos, paperwork, and where each fact comes from. Works are private unless you choose to share them.</p>
 {% if works %}
-<table class="stack">
-  <tr><th></th><th>Work</th><th>Facts</th><th>Seen by</th><th></th></tr>
-  {% for w in works %}
-  <tr>
-    <td style="width:90px">{% if w.photo_file %}<img src="{{ url_for('media', work_id=w.id, kind='photo') }}" alt="" style="width:80px;height:80px;object-fit:cover">{% else %}<div class="noimg" style="width:80px;height:80px">No photo</div>{% endif %}</td>
-    <td><strong class="serif" style="font-size:17px">{{ w.title or 'Untitled' }}</strong><br><span class="muted small">{{ w.artist_name or 'Artist unknown' }}{% if w.year %}, {{ w.year }}{% endif %}</span></td>
-    <td class="small">{% set src = (w.sources|fromjson).values()|list %}{{ src|select('in',['memory','paperwork'])|list|length }} of {{ FIELD_LABELS|length }} known{% if 'estimate' in src %} · {{ src|select('eq','estimate')|list|length }} AI guesses to check{% endif %}{% if w.paperwork_file %} · <span class="badge">Has paperwork</span>{% endif %}</td>
-    <td class="small">{{ 'Everyone' if w.visibility == 'public' else 'Only you' }}</td>
-    <td class="row"><a class="button quiet" href="{{ url_for('work_form', work_id=w.id) }}">Edit</a>
-      <form method="post" action="{{ url_for('work_delete', work_id=w.id) }}" onsubmit="return confirm('Delete this work and its photos?')">{{ csrf() }}<button class="danger">Delete</button></form></td>
-  </tr>
-  {% endfor %}
-</table>
+<div class="row tools">
+  <a class="button quiet small-btn" href="{{ url_for('arrange') }}">Arrange</a>
+  <a class="button quiet small-btn" href="{{ url_for('export') }}">Export</a>
+  <span class="grow"></span>
+  <a class="small{{ ' on' if view != 'list' }}" href="{{ url_for('inventory') }}">Tiles</a> · <a class="small{{ ' on' if view == 'list' }}" href="{{ url_for('inventory', view='list') }}">List</a>
+</div>
+{% if view != 'list' %}
+{{ tiles(works, look, owner=True) }}
+<p class="small muted">Tap a work to open its page. {% if me.anonymous %}Your name is private, so you have no public page.{% else %}Others see the works you share, laid out like this, on <a href="{{ url_for('member', member_id=me.id) }}">your page</a>.{% endif %}</p>
 {% else %}
-<div class="panel"><p>Your inventory is empty. <a href="{{ url_for('work_new') }}">Add your first work</a>.</p></div>
+<div class="grid">
+  {% for w in works %}
+  <div class="card-work">
+    <a href="{{ url_for('work_form', work_id=w.id) }}" class="frame" style="display:flex">{% if w.photo_file %}<img src="{{ url_for('media', work_id=w.id, kind='photo') }}" alt="{{ w.title or 'Untitled' }}" loading="lazy">{% else %}<div class="noimg">No photo yet</div>{% endif %}</a>
+    <div class="cap">
+      <div class="t">{{ w.title or 'Untitled' }}</div>
+      <div class="a">{{ w.artist_name or 'Artist unknown' }}{% if w.year %}, {{ w.year }}{% endif %}</div>
+      {% set src = (w.sources|fromjson).values()|list %}
+      <div class="small muted" style="margin-top:4px">{{ 'Everyone' if w.visibility == 'public' else 'Only you' }}{% if 'estimate' in src %} · {{ src|select('eq','estimate')|list|length }} AI guesses to check{% endif %}{% if w.paperwork_file %} · <span class="badge">Has paperwork</span>{% endif %}</div>
+      <div class="row" style="margin-top:8px"><a class="button quiet" href="{{ url_for('work_form', work_id=w.id) }}">Edit</a>
+        <form method="post" action="{{ url_for('work_delete', work_id=w.id) }}" onsubmit="return confirm('Delete this work and its photos?')">{{ csrf() }}<button class="danger">Delete</button></form></div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% else %}
+<div class="panel"><p>Your collection is empty. <a href="{{ url_for('work_new') }}">Add your first work</a>.</p></div>
 {% endif %}
 {% endblock %}

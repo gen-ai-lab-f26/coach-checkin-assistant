@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
+{% block title %}Feed · LawHa{% endblock %}
+{% block content %}
+<div class="feed-col">
+<p class="kicker">Feed</p><h1 style="margin-top:0">What's new in art</h1>
+
+{% if me %}
+<form class="panel composer" method="post" action="{{ url_for('feed_post') }}" enctype="multipart/form-data">{{ csrf() }}
+  <label for="body" class="visually-hidden">Write a post</label>
+  <textarea id="body" name="body" rows="3" maxlength="{{ POST_MAX }}" placeholder="Share a thought about art: a show you saw, an artist you love, a work you live with…"></textarea>
+  <div class="row" style="justify-content:space-between">
+    {% if my_public %}<select name="work_id" aria-label="Add one of your shared works (optional)" style="width:auto;margin:0"><option value="">No work</option>{% for w in my_public %}<option value="{{ w.id }}">{{ w.title or 'Untitled' }}</option>{% endfor %}</select>
+    {% else %}<span class="small muted">To add a work, share it with everyone from <a href="{{ url_for('inventory') }}">My collection</a>.</span>{% endif %}
+    <label class="button quiet small-btn photo-pick">Photo<input type="file" name="photo" accept="image/*" hidden></label>
+    <button type="submit">Post</button>
+  </div>
+  <p class="small muted" style="margin:8px 0 0">Everyone can see posts{% if me.anonymous %}; yours show as "A private member"{% endif %}. Please don't post prices or private details.</p>
+</form>
+
+<section class="picks">
+  <div class="section-head" style="margin-bottom:12px"><div><p class="kicker">Picked for you</p></div>
+    <form method="post" action="{{ url_for('for_you_refresh') }}">{{ csrf() }}<button class="quiet small-btn" type="submit">{{ 'Refresh' if picks else 'Show me' }}</button></form></div>
+  {% if picks and picks['items'] %}
+  <div class="strip">
+    {% for it in picks['items'] %}
+    <a class="strip-card" href="{{ it.link }}">
+      <div class="frame">{% if it.image %}<img src="{{ it.image }}" alt="" loading="lazy" onerror="this.style.display='none'">{% else %}<span class="noimg">{{ it.title }}</span>{% endif %}</div>
+      <span class="badge">{{ KINDS[it.kind] }}</span>
+      <div class="t">{{ it.title }}</div>
+      <p class="small">{{ it.reason }}</p>
+    </a>
+    {% endfor %}
+  </div>
+  <p class="small muted">The AI picks these from what you're into and what you own; LawHa checks every reason it writes. Picked {{ (when or "")[:10] }}.</p>
+  {% else %}<p class="small muted">LawHa's AI can pick works, shows and artists for you, each with a reason. <a href="{{ url_for('profile') }}">Say what you're into</a>, then press "Show me".</p>{% endif %}
+</section>
+{% else %}
+<div class="panel"><p style="margin:0"><a href="{{ url_for('signup') }}">Join LawHa</a> to post, get picks made for you, and message artists and collectors.</p></div>
+{% endif %}
+
+{% for e in entries %}
+<article class="post">
+  {% if e.kind == 'post' %}
+    <header><span class="avatar">{{ e.author[0] }}</span><div><strong>{% if e.author_id and not e.anonymous %}<a href="{{ url_for('member', member_id=e.author_id) }}">{{ e.author }}</a>{% else %}{{ e.author }}{% endif %}</strong><div class="small muted">{{ ROLES.get(e.role, '') }} · {{ e.when[:10] }}</div></div>
+      {% if me and not e.mine and not e.anonymous %}<a class="small msg" href="{{ url_for('social_thread', other_id=e.author_id) }}">Message</a>{% endif %}</header>
+    {% if e.label %}<span class="badge">{{ e.label }}</span>{% endif %}
+    {% if e.body %}<p class="body">{{ e.body }}</p>{% endif %}
+    {% if e.img and not e.work %}<div class="post-img"><img src="{{ e.img }}" alt="" loading="lazy"></div>{% endif %}
+    {% if e.work %}<a class="post-img" href="{{ url_for('artwork', work_id=e.work.id) }}">{% set src = e.img or e.work.img %}{% if src %}<img src="{{ src }}" alt="{{ e.work.title }}" loading="lazy">{% endif %}<div class="small"><em>{{ e.work.title }}</em>{% if e.work.artist %} · {{ e.work.artist }}{% endif %}</div></a>{% endif %}
+    {% if e.mine %}<form method="post" action="{{ url_for('feed_post_delete', post_id=e.id) }}" onsubmit="return confirm('Delete this post?')">{{ csrf() }}<button class="link-like small">Delete</button></form>{% endif %}
+  {% elif e.kind == 'work' %}
+    <header><span class="avatar">{{ (e.author or 'L')[0] }}</span><div><strong>{% if e.author_id and not e.anonymous %}<a href="{{ url_for('member', member_id=e.author_id) }}">{{ e.author }}</a>{% else %}{{ e.author or 'LawHa' }}{% endif %}</strong> <span class="small muted">shared a work</span><div class="small muted">{{ ROLES.get(e.role, '') }} · {{ (e.when or '')[:10] }}</div></div>
+      {% if me and e.author_id and e.author_id != me.id and not e.anonymous %}<a class="small msg" href="{{ url_for('social_thread', other_id=e.author_id) }}">Message</a>{% endif %}</header>
+    <a class="post-img" href="{{ url_for('artwork', work_id=e.w.id) }}">{% set src = work_img(e.w) %}{% if src %}<img src="{{ src }}" alt="{{ e.w.title or 'Untitled' }}" loading="lazy" onerror="this.style.display='none'">{% endif %}
+      <div><strong class="serif">{{ e.w.title or 'Untitled' }}</strong> <span class="muted small">{{ e.w.artist_name or 'Artist unknown' }}{% if e.w.year %}, {{ e.w.year }}{% endif %}</span></div></a>
+  {% elif e.kind == 'show' %}
+    <header><span class="avatar">◎</span><div><strong>Online exhibition</strong><div class="small muted">{{ (e.when or '')[:10] }}</div></div></header>
+    <a class="post-img" href="{{ url_for('show_public', show_id=e.s.id) }}">{% if e.s.cover_url %}<img src="{{ e.s.cover_url }}" alt="" loading="lazy" onerror="this.style.display='none'">{% endif %}
+      <div><strong class="serif">{{ e.s.title }}</strong>{% if e.s.subtitle %} <span class="muted small">{{ e.s.subtitle }}</span>{% endif %}</div></a>
+  {% else %}
+    <header><span class="avatar">✦</span><div><strong>An artist to know</strong></div></header>
+    <a class="artist-row" href="{{ url_for('artist', artist_id=e.a.id) }}">{% if e.img %}<img src="{{ e.img }}" alt="" loading="lazy" onerror="this.style.display='none'">{% endif %}
+      <div><strong class="serif">{{ e.a.name }}</strong><div class="small muted">{{ e.a.location }}</div>{% if e.a.bio %}<p class="small" style="margin:6px 0 0">{{ e.a.bio[:160] }}{{ '…' if e.a.bio|length > 160 }}</p>{% endif %}</div></a>
+  {% endif %}
+  {% if e.why %}<p class="why small">Why you're seeing this: {{ e.why }}</p>{% endif %}
+</article>
+{% else %}
+<div class="panel"><p style="margin:0">Nothing here yet. Every post and work here comes from members{% if me %}: be the first to post{% endif %}.</p></div>
+{% endfor %}
+</div>
+{% endblock %}

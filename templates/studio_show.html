@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_macros.html" import csrf with context %}
-{% block title %}{{ s.title }} · Curation Studio{% endblock %}
+{% block title %}{{ s.title }} · Make a show{% endblock %}
 {% macro flag_box(f, work_id) %}
 <div class="flag{{ ' done' if f.done }}">
   {{ plain_reason(f) }}
@@ -29,7 +29,7 @@
   {% elif approved %}<span class="approved">Approved by the host</span>{% endif %}
 {% endmacro %}
 {% block content %}
-<p class="kicker"><a href="{{ url_for('studio') }}">Curation Studio</a> · {{ 'You host this show' if role == 'host' else 'You co-host this show' }}</p>
+<p class="kicker"><a href="{{ url_for('studio') }}">Your shows</a> · {{ 'You host this show' if role == 'host' else 'You co-host this show' }}</p>
 <h1>{{ s.title }}</h1>
 
 <div class="two">
@@ -72,7 +72,7 @@
   <div class="panel">
     <h3>Who's in this show</h3>
     <ul class="feed">{% for m in members %}<li>{{ m.name }} <span class="muted small">· {{ ROLES[m.role] }} · {{ 'Host' if m.member_role == 'host' else 'Co-host' }}</span></li>{% endfor %}</ul>
-    {% if role == 'host' %}<p class="small" style="margin-top:10px"><a href="{{ url_for('circle') }}">Invite a gallery, artist or collector to co-host</a> from the Inner Circle.</p>{% endif %}
+    {% if role == 'host' %}<p class="small" style="margin-top:10px"><a href="{{ url_for('circle') }}">Invite a gallery, artist or collector to co-host</a> in Social, Collaborate.</p>{% endif %}
   </div>
   {% if role == 'host' %}
   <div class="panel">

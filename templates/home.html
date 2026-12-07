@@ -24,7 +24,7 @@
   <ol>
     <li>{% if me %}You're signed in.{% else %}<a href="{{ url_for('signup') }}">Join</a> as a collector or an artist.{% endif %}</li>
     <li>Say what you're into on <a href="{{ url_for('profile') }}">your profile</a>.</li>
-    <li>Add a work in <a href="{{ url_for('inventory') }}">Inventory</a> and choose "Everyone" to share it.</li>
+    <li>Add a work in <a href="{{ url_for('inventory') }}">My collection</a> and choose "Everyone" to share it.</li>
     <li>Open <a href="{{ url_for('for_you') }}">For You</a> to see what others have shared.</li>
   </ol>
 </div>
@@ -54,7 +54,7 @@
 
 {% if feed %}
 <section class="section">
-  <div class="section-head"><div><p class="kicker">Inner Circle</p><h2>Recently</h2></div><a href="{{ url_for('circle') }}">Inner Circle</a></div>
+  <div class="section-head"><div><p class="kicker">Social</p><h2>Recently</h2></div><a href="{{ url_for('feed') }}">The Feed</a></div>
   <ul class="feed">{% for a in feed %}<li><strong>{{ 'A private member' if a.anonymous else (a.name or 'Someone') }}</strong> {% if a.link %}<a href="{{ a.link }}">{{ a.text }}</a>{% else %}{{ a.text }}{% endif %} <span class="muted small">· {{ a.created[:10] }}</span></li>{% endfor %}</ul>
 </section>
 {% endif %}

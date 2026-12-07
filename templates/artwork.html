@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
 {% block title %}{{ w.title or 'Untitled' }} · LawHa{% endblock %}
 {% block content %}
 <div class="two">
@@ -13,11 +13,34 @@
     {% if w.description %}<p class="label-text">{{ w.description }}</p>{% endif %}
     <table class="small" style="margin-top:24px">
       {% for k, f in facts.items() %}{% if f.value %}
-      <tr><th>{{ FIELD_LABELS[k] }}</th><td>{{ f.value }}</td><td class="muted">{{ {'paperwork':'from paperwork','memory':'from memory'}.get(f.source, '') if not w.is_sample else '' }}</td></tr>
+      <tr><th>{{ FIELD_LABELS[k] }}</th><td>{% if k == 'artist' %}<a href="{{ url_for('artist_named', n=f.value) }}">{{ f.value }}</a>{% else %}{{ f.value }}{% endif %}</td><td class="muted">{{ {'paperwork':'from paperwork','memory':'from memory'}.get(f.source, '') if not w.is_sample else '' }}</td></tr>
       {% endif %}{% endfor %}
     </table>
     {% if w.paperwork_file %}<p><span class="badge">Has paperwork</span></p>{% endif %}
     {% if me and w.owner_id == me.id %}<p><a class="button quiet" href="{{ url_for('work_form', work_id=w.id) }}">Edit</a></p>{% endif %}
   </div>
 </div>
+<section class="section work-posts" id="posts">
+  <div class="section-head"><h2>Posts about this work</h2></div>
+  {% if me and w.owner_id == me.id %}
+    {% if w.visibility == 'public' %}
+    <form class="panel composer" method="post" action="{{ url_for('feed_post') }}" enctype="multipart/form-data">{{ csrf() }}
+      <input type="hidden" name="work_id" value="{{ w.id }}"><input type="hidden" name="next" value="{{ url_for('artwork', work_id=w.id) }}#posts">
+      <select name="kind" aria-label="What is it?" style="width:auto">{% for k, label in POST_KINDS.items() if k %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+      <textarea name="body" rows="3" maxlength="{{ POST_MAX }}" placeholder="A few words: how you found it, the story behind it, what it means to you…"></textarea>
+      <div class="row" style="justify-content:space-between"><label class="button quiet small-btn photo-pick">Add photo<input type="file" name="photo" accept="image/*" hidden></label><button type="submit">Post</button></div>
+      <p class="small muted" style="margin:8px 0 0">Posts show here and on the Feed. Another angle, the work in its room, the artist painting it, a photo of the artist, or something you wrote.</p>
+    </form>
+    {% else %}<p class="small muted">This work is private. Share it with everyone (Edit) to post about it.</p>{% endif %}
+  {% endif %}
+  {% for p in posts %}
+  <article class="post">
+    <header><span class="avatar">{{ p.author[0] }}</span><div><strong>{{ p.author }}</strong><div class="small muted">{{ ROLES.get(p.role, '') }} · {{ p.created[:10] }}</div></div></header>
+    {% if p.kind %}<span class="badge">{{ POST_KINDS.get(p.kind, '') }}</span>{% endif %}
+    {% if p.body %}<p class="body">{{ p.body }}</p>{% endif %}
+    {% if p.img %}<div class="post-img"><img src="{{ p.img }}" alt="" loading="lazy"></div>{% endif %}
+    {% if me and me.id == p.user_id %}<form method="post" action="{{ url_for('feed_post_delete', post_id=p.id) }}" onsubmit="return confirm('Delete this post?')">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('artwork', work_id=w.id) }}#posts"><button class="link-like small">Delete</button></form>{% endif %}
+  </article>
+  {% else %}<p class="muted">No posts about this work yet.</p>{% endfor %}
+</section>
 {% endblock %}

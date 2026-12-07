@@ -11,20 +11,16 @@
   <a class="logo" href="{{ url_for('home') }}">LawHa</a>
   <nav class="tabs">
     {% set ep = request.endpoint or '' %}
-    <a href="{{ url_for('for_you') }}" class="{{ 'on' if ep.startswith('for_you') }}">For You</a>
-    <a href="{{ url_for('artworks') }}" class="{{ 'on' if ep.startswith('artwork') }}">Artworks</a>
-    <a href="{{ url_for('artists') }}" class="{{ 'on' if ep.startswith('artist') }}">Artists</a>
-    <a href="{{ url_for('viewing') }}" class="{{ 'on' if ep in ('viewing','show_public','show_link') }}">Viewing</a>
-    <a href="{{ url_for('circle') }}" class="{{ 'on' if ep.startswith('circle') }}">Inner Circle</a>
-    <a href="{{ url_for('studio') }}" class="{{ 'on' if ep.startswith('studio') }}">Curation Studio</a>
-    <a href="{{ url_for('inventory') }}" class="{{ 'on' if ep in ('inventory','work_form','work_new') }}">Inventory</a>
+    <a href="{{ url_for('feed') }}" class="{{ 'on' if ep in ('feed','for_you','artworks','artwork','artists','artist','viewing','show_public','show_link') }}">Feed</a>
+    <a href="{{ url_for('inventory') }}" class="{{ 'on' if ep in ('inventory','work_form','work_new') }}">My collection</a>
+    <a href="{{ url_for('social') }}" class="{{ 'on' if ep.startswith('social') or ep.startswith('circle') or ep.startswith('studio') }}">Social{% if unread %} <span class="count" aria-label="{{ unread }} new messages">{{ unread }}</span>{% endif %}</a>
   </nav>
   <div class="actions">
     {% if me %}
       <details class="menu"><summary>{{ me.name }}{% if me.anonymous %} <span class="badge">private</span>{% endif %} ▾</summary>
         <div class="drop">
           <a href="{{ url_for('profile') }}">Profile and privacy</a>
-          <a href="{{ url_for('inventory') }}">My inventory</a>
+          <a href="{{ url_for('inventory') }}">My collection</a>
           <a href="{{ url_for('studio') }}">My shows</a>
           <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button type="submit">Sign out</button></form>
         </div>

@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
+{% block title %}Export · LawHa{% endblock %}
+{% block content %}
+<p class="kicker">My collection</p><h1 style="margin-top:0">Export</h1>
+<p class="muted">Pick works and make a PDF to print, email or send to a gallery, framer or insurer, or a spreadsheet. Only facts you've confirmed go in. No AI guesses you haven't checked, and no prices.</p>
+<form method="post">{{ csrf() }}
+  <div class="section-head" style="margin:8px 0"><p class="kicker" style="margin:0">1. Pick works</p>
+    <span class="small"><a href="#" data-all="1">All</a> · <a href="#" data-all="0">None</a></span></div>
+  <div class="pick-grid">
+    {% for w in works %}{% set src = work_img(w) %}
+    <label class="pick"><input type="checkbox" name="work" value="{{ w.id }}">
+      <span class="frame">{% if src %}<img src="{{ src }}" alt="" loading="lazy">{% else %}<span class="noimg small">No photo</span>{% endif %}</span>
+      <span class="small">{{ w.title or 'Untitled' }}</span></label>
+    {% endfor %}
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <p class="kicker" style="margin-top:0">2. What to show</p>
+    <div class="checks">{% for k, label in FIELDS.items() %}<label class="inline"><input type="checkbox" name="field" value="{{ k }}" {{ 'checked' if k in DEFAULT_FIELDS }}> {{ label }}</label>{% endfor %}</div>
+    <label class="inline" style="margin-top:8px"><input type="checkbox" name="summary"> A short summary under each work <span class="muted small">(from "About this work", or your own description)</span></label>
+    <p class="kicker">3. Layout</p>
+    <select name="layout">{% for k, label in LAYOUTS.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+    <select name="paper" aria-label="Paper size">{% for k, label in PAPERS.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+    <p class="kicker">4. Cover page</p>
+    <label class="inline"><input type="checkbox" name="cover" checked> Add a cover page</label>
+    <label class="small" for="ct">Title</label><input id="ct" name="cover_title" maxlength="120" value="{{ me.name }}'s collection">
+    <label class="small" for="cs">Line under the title (optional)</label><input id="cs" name="cover_subtitle" maxlength="200" value="{{ today }}">
+    <p class="kicker">5. File</p>
+    <label class="inline"><input type="radio" name="format" value="pdf" checked> PDF</label>
+    <label class="inline"><input type="radio" name="format" value="csv"> Spreadsheet (CSV, opens in Excel or Google Sheets)</label>
+  </div>
+  <div class="row" style="margin-top:16px"><button type="submit">Make the file</button><a class="button quiet" href="{{ url_for('inventory') }}">Back</a></div>
+</form>
+<script>
+document.querySelectorAll('[data-all]').forEach(function (a) {
+  a.addEventListener('click', function (e) { e.preventDefault();
+    document.querySelectorAll('input[name=work]').forEach(function (c) { c.checked = a.dataset.all === '1'; }); });
+});
+</script>
+{% endblock %}

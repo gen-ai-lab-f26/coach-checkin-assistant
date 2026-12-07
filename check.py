@@ -502,6 +502,163 @@ ap = artist_c.get("/for-you").get_data(as_text=True)
 expect("an artist gets other artists to work with", "Farid Benali" in ap and "An artist to work with" in ap)
 expect("nobody else sees what a member is into", "quiet rooms" not in ap and "quiet rooms" not in anon.get("/").get_data(as_text=True))
 
+print("\n— Feed and Social —")
+expect("the menu is Feed, My collection and Social",
+       all(x in (nav := host.get("/feed").get_data(as_text=True)) for x in (">Feed</a>", ">My collection</a>", ">Social")) and "Curation Studio</a>" not in nav)
+expect("signed-in members land on the Feed; visitors can read it", (host.get("/").status_code, anon.get("/feed").status_code), (302, 200))
+pub = con.execute("SELECT id FROM works WHERE owner_id=(SELECT id FROM users WHERE email='host@example.com') AND visibility='public'").fetchone()[0]
+post(host, "/feed/post", {"body": "Saw a quiet show of blue paintings today.", "work_id": pub})
+post(host, "/feed/post", {"body": "Trying to attach a private work.", "work_id": wid})
+rows = con.execute("SELECT id, body, work_id FROM posts ORDER BY id").fetchall()
+expect("a member can post, with one of their own shared works", (rows[0]["body"][:10], rows[0]["work_id"]), ("Saw a quie", pub))
+expect("a private work can't be attached to a post", rows[1]["work_id"], None)
+expect("posts show on the Feed for everyone", "quiet show of blue paintings" in anon.get("/feed").get_data(as_text=True))
+expect("posting needs an account", anon.post("/feed/post", data={"body": "hi", "csrf": anon.csrf}).status_code, 302)
+pid = rows[0]["id"]
+expect("only the author can delete a post", post(gallery, f"/feed/post/{pid}/delete").status_code, 404)
+post(shy, "/feed/post", {"body": "A private member's thought."})
+expect("a private member's post shows without their name",
+       "A private member" in (fp := anon.get("/feed").get_data(as_text=True)) and "Hidden Name" not in fp)
+expect("the Feed says why something is shown, from what you're into", "Why you're seeing this" in host.get("/feed").get_data(as_text=True))
+hid = con.execute("SELECT id FROM users WHERE email='host@example.com'").fetchone()[0]
+post(gallery, f"/social/messages/{hid}", {"body": "Hello, we loved your post."})
+expect("the reader gets a new-message count", '<span class="count"' in host.get("/feed").get_data(as_text=True))
+inbox = host.get("/social/messages").get_data(as_text=True)
+expect("Messages lists the conversation", "Sample Gallery" in inbox and "we loved your post" in inbox)
+expect("opening it marks it read", (host.get(f"/social/messages/{gid}").status_code,
+       con.execute("SELECT read FROM messages WHERE to_user=?", (hid,)).fetchone()[0]), (200, 1))
+expect("nobody else can read the conversation", "we loved your post" not in artist_c.get("/social/messages").get_data(as_text=True))
+sid_shy = con.execute("SELECT id FROM users WHERE email='shy@example.com'").fetchone()[0]
+expect("you can't start a message to a member who keeps their name private",
+       post(host, f"/social/messages/{sid_shy}", {"body": "hi"}).status_code, 404)
+post(shy, f"/social/messages/{hid}", {"body": "Hi from a private member."})
+expect("but you can reply if they wrote to you", host.get(f"/social/messages/{sid_shy}").status_code, 200)
+with lawha.server.app_context():
+    host_row = lawha.get_db().execute("SELECT * FROM users WHERE id=?", (hid,)).fetchone()
+    people = matching.people_items(lawha.get_db(), host_row)
+expect("people to meet: never private members, never what others told LawHa they're into",
+       ("Hidden Name" not in str(people), "clay and earth" not in str(people), any(p["title"] == "Sample Painter" for p in people)),
+       (True, True, True))
+post(host, "/social/collaborate/suggest")
+col = host.get("/social/collaborate").get_data(as_text=True)
+expect("Collaborate suggests people with a reason, and keeps requests and 'Make a show together'",
+       all(x in col for x in ("Someone", "Message</a>", "Make a show together", "Requests to you")) or
+       all(x in col for x in ("Sample Painter", "Make a show together", "Requests to you")))
+import extract  # noqa: E402
+os.environ["MOCK"] = "0"
+def about_ai(m, t, extra=None):
+    return {"data": {"artist": {"name": "Jamil Molaeb", "confidence": "medium", "evidence": "signature", "why": "The lower-right signature reads 'Molaeb'."},
+                     "about_artist": [{"text": "Lebanese artist born in 1948 in Baissour.", "source_url": "https://example.org/molaeb"},
+                                      {"text": "Known for birds in trees.", "source_url": "https://made-up.example/never-returned"},
+                                      {"text": "A Birds canvas sold for $9,000.", "source_url": "https://example.org/molaeb"}],
+                     "reading": "Dense ochre leaves with identical birds across the canvas. Estimated at $5,000.",
+                     "to_check": ["A close-up of the signature", "Any label on the back"],
+                     "documenting": ["Ask the artist's gallery for a certificate"]},
+            "sources": [{"url": "https://example.org/molaeb", "title": "Jamil Molaeb"}, {"url": "https://www.christies.com/lot/1", "title": "Lot"}]}
+ab = extract.about_work({"title": "Birds"}, "", ask=about_ai)
+expect("About this work: an artist named from a signature is a marked guess",
+       (ab["artist"]["name"], ab["artist"]["confidence"], ab["artist"]["evidence"]), ("Jamil Molaeb", "medium", "signature"))
+expect("About this work: artist facts need a page the search returned; prices are dropped",
+       [x["text"] for x in ab["about_artist"]], ["Lebanese artist born in 1948 in Baissour."])
+expect("About this work: a reading that mentions a price is dropped", ab["reading"], "")
+expect("About this work: practical steps to settle doubts and keep a record", (len(ab["to_check"]), len(ab["documenting"])), (2, 1))
+def style_only(m, t, extra=None):
+    return {"data": {"artist": {"name": "Jasper Johns", "confidence": "low", "evidence": "style", "why": "Looks like his flags."},
+                     "about_artist": [{"text": "American painter.", "source_url": "https://example.org/jj"}]},
+            "sources": [{"url": "https://example.org/jj", "title": "JJ"}]}
+ab2 = extract.about_work({}, "", ask=style_only)
+expect("About this work: with no signature or label and no artist from the owner, no one is named",
+       (ab2["artist"]["name"], "Jasper" in str(ab2), ab2["about_artist"]), ("", False, []))
+ab3 = extract.about_work({"artist": "Youssef Aoun"}, "", ask=style_only)
+expect("About this work: the owner's own artist is kept as theirs", (ab3["artist"]["name"], ab3["artist"]["evidence"]), ("Youssef Aoun", "owner"))
+os.environ["MOCK"] = "1"
+_about = extract.about_work
+extract.about_work = lambda d, p="", ask=None: _about(d, p, ask=about_ai)
+post(host, f"/inventory/{pub}/about")
+extract.about_work = _about
+own_page = host.get(f"/inventory/{pub}/edit").get_data(as_text=True)
+expect("the owner sees 'About this work' on the work's page", "About this work" in own_page and "Baissour" in own_page)
+expect("nobody else sees it", "Baissour" not in anon.get(f"/artworks/{pub}").get_data(as_text=True)
+       and post(gallery, f"/inventory/{pub}/about").status_code == 404)
+coll = host.get("/inventory").get_data(as_text=True)
+expect("My collection shows tiles, with Arrange and Export; the list view keeps the Artworks grid",
+       ('class="tiles' in coll, "Arrange</a>" in coll, "Export</a>" in coll, 'class="grid"' in host.get("/inventory?view=list").get_data(as_text=True)),
+       (True, True, True, True))
+
+print("\n— Collections, artist pages, posts about a work, summaries, export —")
+from io import BytesIO  # noqa: E402
+pub_row = con.execute("SELECT * FROM works WHERE id=?", (pub,)).fetchone()
+priv_row = con.execute("SELECT * FROM works WHERE id=?", (wid,)).fetchone()
+# a private work naming an artist nobody else names
+con.execute("UPDATE works SET artist_name='Secret Painter' WHERE id=?", (wid,)); con.commit()
+arts = anon.get("/artists").get_data(as_text=True)
+expect("an artist named on a shared work gets a page without an account", pub_row["artist_name"] in arts and "Not on LawHa yet" in arts)
+expect("a private work never creates an artist page", "Secret Painter" not in arts)
+aid = con.execute("SELECT id FROM artists WHERE lower(name)=lower(?)", (pub_row["artist_name"],)).fetchone()[0]
+apage = anon.get(f"/artists/{aid}").get_data(as_text=True)
+expect("the artist page lists the shared work and invites the artist to join", (pub_row["title"] in apage, "hasn't joined LawHa yet" in apage), (True, True))
+expect("the artwork links to its artist's page", anon.get("/artists/named?n=" + pub_row["artist_name"].upper()).status_code, 302)
+post(artist_c, f"/artists/{aid}/claim", {"note": "my instagram"})
+expect("an artist can ask to take over their page; it isn't handed over until confirmed",
+       (con.execute("SELECT COUNT(*) FROM artist_claims WHERE artist_id=?", (aid,)).fetchone()[0],
+        con.execute("SELECT user_id FROM artists WHERE id=?", (aid,)).fetchone()[0]), (1, None))
+photo = wall_photo()
+r = host.post("/feed/post", data={"csrf": host.csrf, "work_id": pub, "kind": "angle", "body": "From the side, in the hallway light.",
+                                  "next": f"/artworks/{pub}", "photo": (BytesIO(photo), "side.jpg")}, content_type="multipart/form-data")
+post(host, "/feed/post", {"work_id": pub, "kind": "writing", "body": "How I found this one."})
+wp = anon.get(f"/artworks/{pub}").get_data(as_text=True)
+expect("a work's page holds many posts about it, with photos and what each is", (r.headers.get("Location", "").endswith(f"/artworks/{pub}"),
+       "Another angle" in wp, "How I found this one" in wp, "/media/post/" in wp), (True, True, True, True))
+ppid = con.execute("SELECT id FROM posts WHERE photo_file IS NOT NULL").fetchone()[0]
+expect("a post's photo is public while its work is shared", anon.get(f"/media/post/{ppid}").status_code, 200)
+expect("only the work's owner can post about it", post(gallery, "/feed/post", {"work_id": pub, "kind": "angle", "body": "Not mine"}).status_code == 302
+       and con.execute("SELECT work_id FROM posts WHERE body='Not mine'").fetchone()[0] is None)
+con.execute("UPDATE works SET visibility='private' WHERE id=?", (pub,)); con.commit()
+expect("when the work goes private, its posts and their photos are hidden",
+       (anon.get(f"/media/post/{ppid}").status_code, "How I found this one" in anon.get("/feed").get_data(as_text=True)), (404, False))
+con.execute("UPDATE works SET visibility='public' WHERE id=?", (pub,)); con.commit()
+post(host, "/inventory/arrange", {"order": [str(pub), str(wid)], f"tile_{pub}": "big", f"tile_{wid}": "nonsense",
+                                  "bg": "custom", "bg_custom": "#23362c", "fit": "fill"})
+tl = con.execute("SELECT id, tile, position FROM works WHERE id IN (?,?) ORDER BY position", (pub, wid)).fetchall()
+expect("the owner arranges tiles: order and size saved, odd sizes refused", [(x["id"], x["tile"]) for x in tl], [(pub, "big"), (wid, "small")])
+mp = anon.get(f"/members/{hid}").get_data(as_text=True)
+expect("their page shows shared works their way (background, filled tiles), never private ones",
+       ("--tile-bg:#23362c" in mp, "tiles fill" in mp, "t-big" in mp, f"/artworks/{wid}" not in mp), (True, True, True, True))
+expect("a bad colour falls back to paper", post(host, "/inventory/arrange", {"bg": "custom", "bg_custom": "red;}"}).status_code == 302
+       and "--tile-bg:#f7f4ef" in anon.get(f"/members/{hid}").get_data(as_text=True))
+expect("members who keep their name private have no page", anon.get(f"/members/{sid_shy}").status_code, 404)
+expect("someone else can't arrange your works", post(gallery, "/inventory/arrange", {"order": [str(pub)], f"tile_{pub}": "small"}).status_code == 302
+       and con.execute("SELECT tile FROM works WHERE id=?", (pub,)).fetchone()[0] == "big")
+def summary_ai(m, t, extra=None):
+    return {"data": {"summary": "Collects blue paintings by Laila Haddad and quiet interiors. Studied at the Sorbonne in 1998. "
+                                "Her collection is worth a lot. Would enjoy meeting painters who work in layered colour."}}
+facts = ["Collector on LawHa", "Shares: Blue Courtyard, by Laila Haddad, Oil on canvas", "Posted: quiet interiors and layered colour"]
+sm = extract.summarize("a member", facts, ask=summary_ai)
+expect("summaries keep only what's on LawHa: made-up schools and years and price talk are dropped",
+       ("Sorbonne" in sm["summary"], "worth" in sm["summary"], "Laila Haddad" in sm["summary"]), (False, False, True))
+expect("a summary with nothing to go on isn't written", "note" in extract.summarize("a member", [], ask=summary_ai))
+_sum = extract.summarize
+extract.summarize = lambda who, f, ask=None: _sum(who, f, ask=summary_ai)
+r_sum = post(host, "/members/me/summary", follow_redirects=True).get_data(as_text=True)
+expect("a member's summary stays private until they choose to show it",
+       ("layered colour" in host.get(f"/members/{hid}").get_data(as_text=True), "layered colour" in anon.get(f"/members/{hid}").get_data(as_text=True)), (True, False))
+post(host, "/members/me/summary", {"action": "show"})
+expect("then everyone sees it, marked as written by LawHa's AI", "written by LawHa's AI" in anon.get(f"/members/{hid}").get_data(as_text=True))
+post(gallery, f"/artists/{aid}/summary")
+extract.summarize = _sum
+expect("any member can ask for a summary of an artist who hasn't joined", "Written by LawHa's AI from the works members shared" in anon.get(f"/artists/{aid}").get_data(as_text=True))
+ex = host.get("/inventory/export").get_data(as_text=True)
+expect("Export lets you pick works, details, layout and a cover page", all(x in ex for x in ('name="work"', 'name="field"', 'name="layout"', 'name="cover"', 'name="summary"')))
+con.execute("UPDATE works SET guesses=? WHERE id=?", (json.dumps({"year": {"value": "1999", "why": "guess"}}), pub)); con.commit()
+pdf = host.post("/inventory/export", data={"csrf": host.csrf, "work": [str(pub), str(wid)], "field": ["title", "artist", "year", "medium"],
+                                           "layout": "two", "cover": "1", "cover_title": "Hallway works", "summary": "1", "format": "pdf"})
+expect("Export makes a PDF of your chosen works", (pdf.status_code, pdf.data[:5], "hallway-works.pdf" in pdf.headers.get("Content-Disposition", "")), (200, b"%PDF-", True))
+for lay in ("one", "grid"):
+    expect(f"the '{lay}' layout works too", host.post("/inventory/export", data={"csrf": host.csrf, "work": [str(pub)], "layout": lay}).data[:5], b"%PDF-")
+csvf = host.post("/inventory/export", data={"csrf": host.csrf, "work": [str(pub)], "field": ["title", "artist", "year"], "format": "csv"}).get_data(as_text=True)
+expect("…or a spreadsheet, with only confirmed facts (no unconfirmed AI guess)", ("Title,Artist,Date" in csvf, pub_row["title"] in csvf, "1999" in csvf), (True, True, False))
+expect("you can only export your own works", gallery.post("/inventory/export", data={"csrf": gallery.csrf, "work": [str(pub)]}).status_code, 302)
+
 os.environ["LAWHA_SAMPLES"] = "0"
 lawha_db.init(con)
 expect("with samples off, all made-up content is removed but members' own works stay",
@@ -517,7 +674,7 @@ codes = [post(bad, "/login", {"email": "host@example.com", "password": "wrong"})
 expect("after 5 wrong passwords, sign-in for that email is locked",
        post(bad, "/login", {"email": "host@example.com", "password": "a-long-test-password"}).status_code, 429)
 cookie = " ".join(post(client(), "/login", {"email": "gallery@example.com", "password": "another-long-password"}).headers.getlist("Set-Cookie"))
-expect("the sign-in cookie is HttpOnly and SameSite=Strict", "HttpOnly" in cookie and "SameSite=Strict" in cookie)
+expect("the sign-in cookie is HttpOnly and SameSite=Lax (links from texts keep you signed in; forms still need their token)", "HttpOnly" in cookie and "SameSite=Lax" in cookie)
 csp = anon.get("/").headers.get("Content-Security-Policy", "")
 expect("pages only load images from this app and the sample photo site", "img-src 'self' data: https://images.unsplash.com;" in csp)
 expect("AI calls ask for providers that don't keep or train on data",

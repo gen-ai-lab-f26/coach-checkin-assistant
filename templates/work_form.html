@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import csrf with context %}
 {% block title %}{{ 'Edit work' if w else 'Add a work' }} · LawHa{% endblock %}{% block mainclass %}narrow{% endblock %}
 {% block content %}
-<p class="kicker">Inventory</p>
+<p class="kicker">My collection</p>
 {% if review %}
 <h1>Here's what LawHa understood</h1>
 <p class="muted">Fix anything that's wrong, choose where each detail comes from, then save. {% if want == 'public' %}It's shared with everyone only after you save.{% endif %}</p>
@@ -64,10 +64,32 @@
   <label>Who can see it</label>
   <div class="row">
     <label class="inline"><input type="radio" name="visibility" value="private" {{ 'checked' if (want == 'private') or (not want and (not w or w.visibility == 'private')) }}> Only me (and co-hosts of shows I put it in)</label>
-    <label class="inline"><input type="radio" name="visibility" value="public" {{ 'checked' if (want == 'public') or (not want and w and w.visibility == 'public') }}> Everyone, in Artworks</label>
+    <label class="inline"><input type="radio" name="visibility" value="public" {{ 'checked' if (want == 'public') or (not want and w and w.visibility == 'public') }}> Everyone, on the Feed</label>
   </div>
   <p class="row" style="margin-top:20px"><button type="submit">{{ 'Looks right, save' if review else 'Save' }}</button><a class="button quiet" href="{{ url_for('inventory') }}">Cancel</a></p>
 </form>
+{% if w %}{% set about = (w.about or '{}')|fromjson %}
+<section class="panel about" id="about">
+  <p class="kicker">Only you see this</p>
+  <h2 style="margin-top:0">About this work</h2>
+  {% if about.artist or about.reading %}
+    {% if about.artist %}
+      {% if about.artist.name %}<p><strong>{{ 'Artist (from you)' if about.artist.evidence == 'owner' else 'Who probably made it' }}:</strong> {{ about.artist.name }}
+        {% if about.artist.evidence != 'owner' %}<span class="badge guess">AI guess · {{ {'high': 'fairly sure', 'medium': 'possibly', 'low': 'a guess'}[about.artist.confidence] }}</span>{% endif %}</p>{% endif %}
+      {% if about.artist.why %}<p class="small">{{ about.artist.why }}</p>{% endif %}
+    {% endif %}
+    {% if about.about_artist %}<h3>About the artist</h3><ul>{% for x in about.about_artist %}<li>{{ x.text }} <a class="small" href="{{ x.source.url }}" target="_blank" rel="noopener nofollow">{{ x.source.title or 'source' }}</a></li>{% endfor %}</ul>{% endif %}
+    {% if about.reading %}<h3>Reading the work</h3><p class="serif">{{ about.reading }}</p>{% endif %}
+    {% if about.to_check %}<h3>What would settle it</h3><ul>{% for x in about.to_check %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    {% if about.documenting %}<h3>Keeping a good record</h3><ul>{% for x in about.documenting %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    <p class="small muted">Written by AI on {{ (w.about_at or '')[:10] }}. Facts about the artist link to the page they came from; anything without a page was left out. LawHa never says what a work is worth or whether it's authentic.</p>
+  {% else %}
+    <p class="small">LawHa's AI can write you a short note on this work: who probably made it and how sure it is, a little about the artist with links, a reading of the work, and what would settle any doubt.</p>
+  {% endif %}
+  <form method="post" action="{{ url_for('work_about', work_id=w.id) }}">{{ csrf() }}<button type="submit" class="quiet" data-busy="Looking into it… (about half a minute)">{{ 'Write it again' if about.artist or about.reading else 'Write it' }}</button></form>
+  <p class="small muted" style="margin:8px 0 0">It sends the photo and this work's details, never your comments, notes, where you got it, or your name. It may search the web for the artist.</p>
+</section>
+{% endif %}
 <script src="{{ url_for('static', filename='photo.js') }}"></script>
 <script src="{{ url_for('static', filename='form.js') }}"></script>
 {% endblock %}

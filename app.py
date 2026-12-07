@@ -30,6 +30,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import db
 import extract
+import export as export_mod
 import matching
 import scan
 from core import call_model
@@ -56,7 +57,7 @@ server = Flask(__name__, template_folder=str(ROOT / "templates"), static_folder=
 server.config.update(
     SECRET_KEY=os.environ.get("LAWHA_SECRET_KEY") or secrets.token_hex(32),
     SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE="Strict",
+    SESSION_COOKIE_SAMESITE="Lax",       # Strict signed people out when they opened a LawHa link from a text or Instagram
     SESSION_COOKIE_SECURE=os.environ.get("LAWHA_HTTPS") == "1",   # hosted: the sign-in cookie only travels over https
     PERMANENT_SESSION_LIFETIME=datetime.timedelta(hours=8),
     MAX_CONTENT_LENGTH=25 * 1024 * 1024,   # a work photo plus a paperwork photo
@@ -178,7 +179,14 @@ def inject():
     return {"me": current_user(), "csrf_token": session.get("csrf", ""), "ROLES": ROLES, "SOURCES": SOURCES,
             "FIELD_LABELS": FIELD_LABELS, "FORM_SOURCES": FORM_SOURCES, "MEDIUMS": MEDIUMS, "PHOTO_STYLES": PHOTO_STYLES, "BOX_SHAPES": BOX_SHAPES,
             "photo_style_of": photo_style_of, "display_name": display_name, "work_img": work_img,
-            "plain_reason": plain_reason, "samples_on": db.samples_on()}
+            "plain_reason": plain_reason, "samples_on": db.samples_on(), "unread": unread_count()}
+
+
+def unread_count() -> int:
+    u = current_user()
+    if not u:
+        return 0
+    return get_db().execute("SELECT COUNT(*) FROM messages WHERE to_user=? AND read=0", (u["id"],)).fetchone()[0]
 
 
 def log_activity(text, link="", public=True):
@@ -406,6 +414,8 @@ def public_shows(limit=None):
 
 @server.get("/")
 def home():
+    if current_user():
+        return redirect(url_for("feed"))
     con = get_db()
     shows = public_shows()
     hero = shows[0] if shows else None
@@ -438,27 +448,88 @@ def artwork(work_id):
         abort(404)
     owner = get_db().execute("SELECT * FROM users WHERE id=?", (w["owner_id"],)).fetchone() if w["owner_id"] else None
     facts = work_facts(w)
-    return render_template("artwork.html", w=w, owner=owner, facts=facts, line=facts_line({"facts": facts}))
+    posts = work_posts(work_id) if (w["visibility"] == "public" or (current_user() and w["owner_id"] == current_user()["id"])) else []
+    return render_template("artwork.html", w=w, owner=owner, facts=facts, line=facts_line({"facts": facts}),
+                           posts=posts, POST_KINDS=POST_KINDS, POST_MAX=POST_MAX)
+
+
+def sync_artists(con):
+    """Every artist named on a work someone shared with everyone gets a page, even if they haven't
+    joined LawHa. Private works never create one."""
+    con.execute("INSERT INTO artists (name) SELECT DISTINCT trim(w.artist_name) FROM works w "
+                "WHERE w.visibility='public' AND trim(coalesce(w.artist_name,''))<>'' AND NOT EXISTS "
+                "(SELECT 1 FROM artists a WHERE lower(a.name)=lower(trim(w.artist_name)))")
+    con.commit()
+
+
+def artist_works(con, name, limit=200):
+    return con.execute("SELECT * FROM works WHERE visibility='public' AND lower(trim(artist_name))=lower(?) "
+                       "ORDER BY created DESC LIMIT ?", (name.strip(), limit)).fetchall()
+
+
+def artist_list(con, q=""):
+    """Artists with a page: those who joined, and those named on at least one shared work."""
+    sync_artists(con)
+    sql, args = "SELECT * FROM artists", []
+    if q:
+        sql += " WHERE name LIKE ? OR location LIKE ?"
+        args = [f"%{q}%"] * 2
+    out = []
+    for a in con.execute(sql + " ORDER BY name", args).fetchall():
+        works = artist_works(con, a["name"], 1)
+        if not (a["user_id"] or a["is_sample"] or works):
+            continue                          # named only on works that are now private
+        img = a["image_url"] or (work_img(works[0]) if works else "")
+        out.append({"a": a, "img": img})
+    return out
 
 
 @server.get("/artists")
 def artists():
     q = request.args.get("q", "").strip()
-    sql, args = "SELECT * FROM artists", []
-    if q:
-        sql += " WHERE name LIKE ? OR location LIKE ?"
-        args = [f"%{q}%"] * 2
-    return render_template("artists.html", artists=get_db().execute(sql + " ORDER BY name", args).fetchall(), q=q)
+    return render_template("artists.html", artists=artist_list(get_db(), q), q=q)
 
 
 @server.get("/artists/<int:artist_id>")
 def artist(artist_id):
-    a = get_db().execute("SELECT * FROM artists WHERE id=?", (artist_id,)).fetchone()
+    con, u = get_db(), current_user()
+    sync_artists(con)
+    a = con.execute("SELECT * FROM artists WHERE id=?", (artist_id,)).fetchone()
     if not a:
         abort(404)
-    works = get_db().execute("SELECT * FROM works WHERE visibility='public' AND artist_name=? ORDER BY created DESC",
-                             (a["name"],)).fetchall()
-    return render_template("artist.html", a=a, works=works)
+    works = artist_works(con, a["name"])
+    if not (a["user_id"] or a["is_sample"] or works):
+        abort(404)
+    claimed = u and con.execute("SELECT 1 FROM artist_claims WHERE artist_id=? AND user_id=?",
+                                (artist_id, u["id"])).fetchone()
+    return render_template("artist.html", a=a, works=works, claimed=claimed)
+
+
+@server.get("/artists/named")
+def artist_named():
+    """From an artist's name on a work to their page."""
+    con = get_db()
+    sync_artists(con)
+    a = con.execute("SELECT id FROM artists WHERE lower(name)=lower(?)", (request.args.get("n", "").strip(),)).fetchone()
+    if not a:
+        abort(404)
+    return redirect(url_for("artist", artist_id=a["id"]))
+
+
+@server.post("/artists/<int:artist_id>/claim")
+@login_required
+def artist_claim(artist_id):
+    """An artist says "this page is me". We note it and confirm with them before linking it to
+    their account; until then the page stays as it is."""
+    con, u = get_db(), current_user()
+    a = con.execute("SELECT * FROM artists WHERE id=? AND user_id IS NULL AND is_sample=0", (artist_id,)).fetchone()
+    if not a:
+        abort(404)
+    con.execute("INSERT OR IGNORE INTO artist_claims (artist_id, user_id, note) VALUES (?,?,?)",
+                (artist_id, u["id"], request.form.get("note", "").strip()[:500]))
+    con.commit()
+    flash("Thank you. We'll get in touch to confirm it's you, then link this page to your account.")
+    return redirect(url_for("artist", artist_id=artist_id))
 
 
 @server.get("/viewing")
@@ -605,17 +676,179 @@ def for_you_refresh():
     matching.save(get_db(), u["id"], result)
     if result.get("note"):
         flash(result["note"])
-    return redirect(url_for("for_you"))
+    return redirect(url_for("feed"))
 
 
 # ---------- inventory: your own works ----------
 
+TILES = {"small": "Small", "wide": "Wide", "tall": "Tall", "big": "Big"}
+BACKGROUNDS = {"#f7f4ef": "Paper", "#ffffff": "White", "#e9e4da": "Linen", "#1d1d1b": "Charcoal",
+               "#23362c": "Deep green", "#7a3b2e": "Terracotta", "#1f2a44": "Night blue"}
+
+
+def collection_look(u):
+    """The member's choices for their collection page, with safe defaults."""
+    try:
+        look = json.loads(u["collection_look"] or "{}")
+    except (ValueError, TypeError):
+        look = {}
+    bg = look.get("bg", "")
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", bg or ""):
+        bg = "#f7f4ef"
+    fit = look.get("fit") if look.get("fit") in ("whole", "fill") else "whole"
+    r, g_, b = (int(bg[i:i + 2], 16) for i in (1, 3, 5))
+    return {"bg": bg, "fit": fit, "dark": (0.299 * r + 0.587 * g_ + 0.114 * b) < 128}
+
+
+def arranged(rows):
+    """Works in the owner's order: placed ones first by their place, then new ones, newest first."""
+    rows = list(rows)
+    placed = sorted([w for w in rows if w["position"] is not None], key=lambda w: w["position"])
+    new = sorted([w for w in rows if w["position"] is None], key=lambda w: w["created"] or "", reverse=True)
+    return new + placed
+
+
 @server.get("/inventory")
 @login_required
 def inventory():
-    works = get_db().execute("SELECT * FROM works WHERE owner_id=? ORDER BY created DESC",
-                             (current_user()["id"],)).fetchall()
-    return render_template("inventory.html", works=works)
+    u = current_user()
+    works = arranged(get_db().execute("SELECT * FROM works WHERE owner_id=?", (u["id"],)).fetchall())
+    return render_template("inventory.html", works=works, look=collection_look(u),
+                           view=request.args.get("view", "tiles"))
+
+
+@server.route("/inventory/arrange", methods=["GET", "POST"])
+@login_required
+def arrange():
+    """The owner lays out their collection like a grid of tiles: order, tile sizes, background."""
+    u, con = current_user(), get_db()
+    works = arranged(con.execute("SELECT * FROM works WHERE owner_id=?", (u["id"],)).fetchall())
+    if request.method == "POST":
+        f = request.form
+        mine = {w["id"] for w in works}
+        order = [int(x) for x in f.getlist("order") if x.isdigit() and int(x) in mine]
+        for pos, wid in enumerate(order):
+            tile = f.get(f"tile_{wid}", "small")
+            con.execute("UPDATE works SET position=?, tile=? WHERE id=? AND owner_id=?",
+                        (pos, tile if tile in TILES else "small", wid, u["id"]))
+        bg = f.get("bg_custom") if f.get("bg") == "custom" else f.get("bg")
+        look = {"bg": bg if re.fullmatch(r"#[0-9a-fA-F]{6}", bg or "") else "#f7f4ef",
+                "fit": f.get("fit") if f.get("fit") in ("whole", "fill") else "whole"}
+        con.execute("UPDATE users SET collection_look=? WHERE id=?", (json.dumps(look), u["id"]))
+        con.commit()
+        flash("Saved your layout.")
+        return redirect(url_for("inventory"))
+    return render_template("arrange.html", works=works, look=collection_look(u), TILES=TILES, BACKGROUNDS=BACKGROUNDS)
+
+
+def work_line(w):
+    return ", ".join(x for x in ((w["title"] or "Untitled"), w["artist_name"] and "by " + w["artist_name"], w["year"],
+                                 w["medium"], w["series"] and "series " + w["series"]) if x) + \
+        (". " + w["description"][:200] if w["description"] else "")
+
+
+@server.post("/members/me/summary")
+@login_required
+def member_summary():
+    """The AI drafts a summary of you from what you've shared. Only you see it until you choose to show it."""
+    con, u = get_db(), current_user()
+    if request.form.get("action") in ("show", "hide"):
+        con.execute("UPDATE users SET summary_public=? WHERE id=?", (1 if request.form["action"] == "show" else 0, u["id"]))
+        con.commit()
+        flash("Your summary is on your page." if request.form["action"] == "show" else "Your summary is hidden.")
+        return redirect(url_for("member", member_id=u["id"]))
+    facts = [f"{ROLES.get(u['role'], '')} on LawHa", u["location"] and "Based in " + u["location"], u["bio"]]
+    facts += ["Shares: " + work_line(w) for w in con.execute(
+        "SELECT * FROM works WHERE owner_id=? AND visibility='public' ORDER BY created DESC LIMIT 25", (u["id"],))]
+    facts += ["Posted: " + p["body"][:200] for p in con.execute(
+        "SELECT body FROM posts WHERE user_id=? AND body<>'' ORDER BY id DESC LIMIT 8", (u["id"],))]
+    result = extract.summarize("a member (" + ROLES.get(u["role"], "member").lower() + ")", facts)
+    if result.get("summary"):
+        con.execute("UPDATE users SET summary=?, summary_at=CURRENT_TIMESTAMP WHERE id=?", (result["summary"], u["id"]))
+        con.commit()
+        flash("Here's your summary. Only you can see it until you press \"Show on my page\".")
+    else:
+        flash(result["note"])
+    return redirect(url_for("member", member_id=u["id"]))
+
+
+@server.post("/artists/<int:artist_id>/summary")
+@login_required
+def artist_summary(artist_id):
+    """A summary of an artist from the works members shared. Any member can ask for one while the
+    artist hasn't joined; once they have, only the artist can."""
+    con, u = get_db(), current_user()
+    a = con.execute("SELECT * FROM artists WHERE id=?", (artist_id,)).fetchone()
+    if not a or (a["user_id"] and a["user_id"] != u["id"]):
+        abort(404)
+    works = artist_works(con, a["name"], 30)
+    facts = [a["location"] and "Based in " + a["location"], a["bio"], a["audience"] and "Hopes to reach: " + a["audience"]]
+    facts += ["Work: " + work_line(w) for w in works]
+    result = extract.summarize(f"the artist {a['name']}" + ("" if a["user_id"] else ", from works members shared"), facts)
+    if result.get("summary"):
+        con.execute("UPDATE artists SET summary=?, summary_at=CURRENT_TIMESTAMP WHERE id=?", (result["summary"], artist_id))
+        con.commit()
+    else:
+        flash(result["note"])
+    return redirect(url_for("artist", artist_id=artist_id))
+
+
+def work_summary(w) -> str:
+    """The short text under a work in an export: the reading from "About this work" if the owner
+    made one, else the owner's own description."""
+    try:
+        about = json.loads(w["about"] or "{}")
+    except (ValueError, TypeError):
+        about = {}
+    return (about.get("reading") or w["description"] or "").strip()
+
+
+@server.route("/inventory/export", methods=["GET", "POST"])
+@login_required
+def export():
+    """Pick works and make a PDF (or a spreadsheet) of them, laid out the way you like."""
+    u, con = current_user(), get_db()
+    works = arranged(con.execute("SELECT * FROM works WHERE owner_id=?", (u["id"],)).fetchall())
+    if request.method == "GET":
+        return render_template("export.html", works=works, LAYOUTS=export_mod.LAYOUTS, PAPERS=export_mod.PAPERS,
+                               FIELDS=export_mod.FIELDS, DEFAULT_FIELDS=export_mod.DEFAULT_FIELDS,
+                               today=datetime.date.today().strftime("%B %Y"))
+    f = request.form
+    chosen = {int(x) for x in f.getlist("work") if x.isdigit()}
+    picked = [w for w in works if w["id"] in chosen]
+    if not picked:
+        flash("Pick at least one work.")
+        return redirect(url_for("export"))
+    opts = {"fields": [x for x in f.getlist("field") if x in export_mod.FIELDS] or export_mod.DEFAULT_FIELDS,
+            "layout": f.get("layout"), "paper": f.get("paper"), "summary": bool(f.get("summary")),
+            "cover": bool(f.get("cover")), "cover_title": f.get("cover_title", "").strip()[:120],
+            "cover_subtitle": f.get("cover_subtitle", "").strip()[:200]}
+    items = []
+    for w in picked:
+        facts = {k: v["value"] for k, v in work_facts(w).items()}
+        photo = w["photo_file"] and db.UPLOADS / w["photo_file"]
+        items.append({"facts": facts, "photo": photo if photo and photo.exists() else None, "summary": work_summary(w)})
+    name = re.sub(r"[^A-Za-z0-9]+", "-", opts["cover_title"] or "my-collection").strip("-").lower() or "my-collection"
+    if f.get("format") == "csv":
+        return send_file(io.BytesIO(export_mod.build_csv(items, opts)), mimetype="text/csv",
+                         as_attachment=True, download_name=name + ".csv")
+    return send_file(io.BytesIO(export_mod.build_pdf(items, opts)), mimetype="application/pdf",
+                     as_attachment=True, download_name=name + ".pdf")
+
+
+@server.get("/members/<int:member_id>")
+def member(member_id):
+    """A member's page: who they are and the works they share, laid out their way."""
+    con = get_db()
+    m = con.execute("SELECT * FROM users WHERE id=? AND anonymous=0", (member_id,)).fetchone()
+    if not m:
+        abort(404)
+    works = arranged(con.execute("SELECT * FROM works WHERE owner_id=? AND visibility='public'", (member_id,)).fetchall())
+    posts = con.execute("SELECT COUNT(*) FROM posts WHERE user_id=?", (member_id,)).fetchone()[0]
+    summary = m["summary"] if m["summary_public"] else ""
+    me = current_user()
+    return render_template("member.html", m=m, works=works, look=collection_look(m), posts=posts, summary=summary,
+                           mine=bool(me and me["id"] == m["id"]))
 
 
 def own_work(work_id):
@@ -749,7 +982,7 @@ def work_form(work_id=None):
         if vis == "public" and (not w or w["visibility"] != "public"):
             log_activity(f"shared a work: {values['title'] or 'Untitled'}", url_for("artwork", work_id=wid))
         con.commit()
-        flash("Saved to your inventory.")
+        flash("Saved to your collection.")
         return redirect(url_for("inventory"))
     review = request.args.get("review") == "1"
     filled = [x for x in request.args.get("filled", "").split(",") if x in FIELD_LABELS]
@@ -758,12 +991,33 @@ def work_form(work_id=None):
                            review=review, filled=filled, want=want)
 
 
+@server.post("/inventory/<int:work_id>/about")
+@login_required
+def work_about(work_id):
+    """Asks the AI for an "About this work" write-up. Only the photo and the work's own details are
+    sent (never the owner's comment, notes, where they got it, or their name). Owner-only."""
+    w = own_work(work_id)
+    details = {n: v["value"] for n, v in work_facts(w).items() if v["value"] and n != "acquired"}
+    f = w["photo_scan"] or w["photo_file"]
+    photo = small_data_url((db.UPLOADS / f).read_bytes()) if f else ""
+    about = extract.about_work(details, photo)
+    if about.get("note"):
+        flash(about["note"])
+    else:
+        get_db().execute("UPDATE works SET about=?, about_at=CURRENT_TIMESTAMP WHERE id=?", (json.dumps(about), w["id"]))
+        get_db().commit()
+    return redirect(url_for("work_form", work_id=w["id"]) + "#about")
+
+
 @server.post("/inventory/<int:work_id>/delete")
 @login_required
 def work_delete(work_id):
     w = own_work(work_id)
     con = get_db()
     con.execute("DELETE FROM show_works WHERE work_id=?", (w["id"],))
+    for p in con.execute("SELECT photo_file FROM posts WHERE work_id=? AND photo_file IS NOT NULL", (w["id"],)).fetchall():
+        (db.UPLOADS / p["photo_file"]).unlink(missing_ok=True)
+    con.execute("DELETE FROM posts WHERE work_id=?", (w["id"],))     # the posts about it go too
     con.execute("DELETE FROM works WHERE id=?", (w["id"],))
     for col in ("photo_file", "photo_scan", "photo_original", "paperwork_file"):
         if w[col]:
@@ -1035,12 +1289,240 @@ def studio_delete(show_id):
     con.execute("UPDATE collab_requests SET show_id=NULL WHERE show_id=?", (show_id,))
     con.execute("DELETE FROM shows WHERE id=?", (show_id,))
     con.commit()
-    flash("Show deleted. Your works are still in your inventory.")
+    flash("Show deleted. Your works are still in your collection.")
     return redirect(url_for("studio"))
 
 
+
+# ---------- the Feed: posts, shared works, shows and artists, picked for you ----------
+
+POST_MAX = 2000
+
+
+def who(row, prefix=""):
+    """A member's public name on the Feed (private members stay unnamed)."""
+    return "A private member" if row[prefix + "anonymous"] else (row[prefix + "name"] or "Someone")
+
+
+def feed_entries(u):
+    """Everything public on LawHa, newest first: members' posts, works they chose to share, shows that
+    are open to everyone, and artists. For a signed-in member, things that share words with what
+    they're into get a plain "why you're seeing this", and come a little higher."""
+    con = get_db()
+    me_text = matching.member_text(con, u) if u else ""
+    out = []
+    for p in con.execute("SELECT p.*, u.name, u.anonymous, u.role, w.id AS wid, w.title AS wtitle, w.artist_name AS wartist,"
+                         " w.visibility AS wvis, w.photo_file AS wphoto, w.image_url AS wimage FROM posts p"
+                         " JOIN users u ON u.id=p.user_id LEFT JOIN works w ON w.id=p.work_id ORDER BY p.id DESC LIMIT 60"):
+        work = None
+        if p["wid"] and p["wvis"] == "public":          # a work that's been made private again drops out
+            work = {"id": p["wid"], "title": p["wtitle"] or "Untitled", "artist": p["wartist"],
+                    "img": p["wimage"] or (url_for("media", work_id=p["wid"], kind="photo") if p["wphoto"] else "")}
+        if p["wid"] and not work:
+            continue                            # a post about a work that's private again
+        out.append({"kind": "post", "id": p["id"], "when": p["created"], "author": who(p), "author_id": p["user_id"],
+                    "role": p["role"], "anonymous": p["anonymous"], "body": p["body"], "work": work,
+                    "img": url_for("post_media", post_id=p["id"]) if p["photo_file"] else "",
+                    "label": POST_KINDS.get(p["kind"] or "", "") if p["kind"] else "",
+                    "mine": bool(u and u["id"] == p["user_id"]), "text": p["body"] + " " + (p["wtitle"] or "")})
+    posted = {e["work"]["id"] for e in out if e["work"]}       # a work already in a post isn't shown twice
+    for w in con.execute("SELECT w.*, u.name, u.anonymous, u.role FROM works w LEFT JOIN users u ON u.id=w.owner_id "
+                         "WHERE w.visibility='public' ORDER BY w.created DESC LIMIT 60"):
+        if w["id"] in posted:
+            continue
+        out.append({"kind": "work", "id": w["id"], "when": w["created"], "w": w,
+                    "author": who(w) if w["owner_id"] else "", "author_id": w["owner_id"], "role": w["role"],
+                    "anonymous": w["anonymous"], "line": facts_line({"facts": work_facts(w)}),
+                    "text": " ".join(x or "" for x in (w["title"], w["artist_name"], w["medium"], w["description"]))})
+    for s in public_shows(20):
+        out.append({"kind": "show", "id": s["id"], "when": s["created"], "s": s,
+                    "text": " ".join(x or "" for x in (s["title"], s["subtitle"], s["statement"]))})
+    for x in sorted(artist_list(con), key=lambda x: -x["a"]["id"])[:20]:
+        a = x["a"]
+        out.append({"kind": "artist", "id": a["id"], "when": "", "a": a, "img": x["img"],
+                    "text": " ".join(x or "" for x in (a["name"], a["bio"], a["location"], a["audience"], a["summary"]))})
+    for e in out:
+        e["why"] = ""
+        if me_text and not (e["kind"] == "post" and e["mine"]):
+            common = matching.shared(me_text, e["text"])[:3]
+            if common:
+                e["why"] = f"You both mention {matching.and_list(common)}."
+    dated = sorted([e for e in out if e["kind"] != "artist"], key=lambda e: e["when"] or "", reverse=True)
+    fits = [e for e in dated if e["why"]][:6]   # up to six that fit you go first, then everything by date
+    dated = fits + [e for e in dated if e not in fits]
+    artists = sorted([e for e in out if e["kind"] == "artist"], key=lambda e: not e["why"])
+    mixed = []                                  # an interesting artist after every few cards
+    for i, e in enumerate(dated):
+        mixed.append(e)
+        if i % 4 == 3 and artists:
+            mixed.append(artists.pop(0))
+    return mixed + artists[:2]
+
+
+@server.get("/feed")
+def feed():
+    u = current_user()
+    picks, when = (matching.load(get_db(), u["id"]) if u else (None, None))
+    mine = get_db().execute("SELECT id, title FROM works WHERE owner_id=? AND visibility='public' ORDER BY created DESC",
+                            (u["id"],)).fetchall() if u else []
+    return render_template("feed.html", entries=feed_entries(u), picks=picks, when=when, my_public=mine,
+                           KINDS=matching.KINDS, POST_MAX=POST_MAX)
+
+
+POST_KINDS = {"": "A post", "angle": "Another angle", "setting": "Where it lives", "making": "The artist at work",
+              "artist": "The artist", "writing": "Something I wrote", "detail": "A close-up"}
+
+
+def back_to(default):
+    nxt = request.form.get("next", "")
+    return nxt if nxt.startswith("/") and not nxt.startswith("//") else default
+
+
+@server.post("/feed/post")
+@login_required
+def feed_post():
+    u, f = current_user(), request.form
+    body = f.get("body", "").strip()[:POST_MAX]
+    work_id = f.get("work_id", type=int)
+    kind = f.get("kind", "") if f.get("kind", "") in POST_KINDS else ""
+    if work_id and not get_db().execute("SELECT 1 FROM works WHERE id=? AND owner_id=? AND visibility='public'",
+                                        (work_id, u["id"])).fetchone():
+        work_id = None                          # only your own works that you've shared with everyone
+    photo = request.files.get("photo")
+    if not body and not (photo and photo.filename):
+        flash("Write a few words or add a photo first.")
+        return redirect(back_to(url_for("feed")))
+    photo_file = None
+    if photo and photo.filename:
+        try:
+            photo_file = save_upload(photo)
+        except Exception:
+            flash("That photo couldn't be read. Please try a JPG or PNG.")
+            return redirect(back_to(url_for("feed")))
+    get_db().execute("INSERT INTO posts (user_id, body, work_id, kind, photo_file) VALUES (?,?,?,?,?)",
+                     (u["id"], body, work_id, kind if work_id else "", photo_file))
+    get_db().commit()
+    flash("Posted." + (" Your name is private, so it shows as \"A private member\"." if u["anonymous"] else ""))
+    return redirect(back_to(url_for("feed")))
+
+
+def can_see_post(p):
+    """Posts are public, except one about a work that's been made private again (then only its author)."""
+    u = current_user()
+    if u and u["id"] == p["user_id"]:
+        return True
+    if not p["work_id"]:
+        return True
+    w = get_db().execute("SELECT visibility FROM works WHERE id=?", (p["work_id"],)).fetchone()
+    return bool(w and w["visibility"] == "public")
+
+
+@server.get("/media/post/<int:post_id>")
+def post_media(post_id):
+    p = get_db().execute("SELECT * FROM posts WHERE id=?", (post_id,)).fetchone()
+    if not p or not p["photo_file"] or not can_see_post(p):
+        abort(404)
+    resp = send_file(db.UPLOADS / p["photo_file"], mimetype="image/jpeg")
+    resp.headers["Cache-Control"] = "private, max-age=3600"
+    return resp
+
+
+def work_posts(work_id):
+    con = get_db()
+    return [dict(p, author=who(p), img=url_for("post_media", post_id=p["id"]) if p["photo_file"] else "")
+            for p in con.execute("SELECT p.*, u.name, u.anonymous, u.role FROM posts p JOIN users u ON u.id=p.user_id "
+                                 "WHERE p.work_id=? ORDER BY p.id DESC", (work_id,)).fetchall()]
+
+
+@server.post("/feed/post/<int:post_id>/delete")
+@login_required
+def feed_post_delete(post_id):
+    con = get_db()
+    if not con.execute("SELECT 1 FROM posts WHERE id=? AND user_id=?", (post_id, current_user()["id"])).fetchone():
+        abort(404)
+    p = con.execute("SELECT photo_file FROM posts WHERE id=?", (post_id,)).fetchone()
+    con.execute("DELETE FROM posts WHERE id=?", (post_id,))
+    con.commit()
+    if p["photo_file"]:
+        (db.UPLOADS / p["photo_file"]).unlink(missing_ok=True)
+    flash("Post deleted.")
+    return redirect(back_to(url_for("feed")))
+
+
+# ---------- Social: messages and collaboration ----------
+
+def can_message(uid, other_id):
+    """You can message any member who shows their name, and reply to anyone who wrote to you."""
+    con = get_db()
+    other = con.execute("SELECT * FROM users WHERE id=? AND id<>?", (other_id, uid)).fetchone()
+    if not other:
+        return None
+    if other["anonymous"] and not con.execute("SELECT 1 FROM messages WHERE from_user=? AND to_user=?",
+                                              (other_id, uid)).fetchone():
+        return None
+    return other
+
+
+@server.get("/social")
+@login_required
+def social():
+    return redirect(url_for("social_messages"))
+
+
+@server.get("/social/messages")
+@login_required
+def social_messages():
+    con, uid = get_db(), current_user()["id"]
+    talks = con.execute(
+        "SELECT CASE WHEN m.from_user=? THEN m.to_user ELSE m.from_user END AS other, MAX(m.id) AS last_id,"
+        " SUM(CASE WHEN m.to_user=? AND m.read=0 THEN 1 ELSE 0 END) AS new FROM messages m"
+        " WHERE m.from_user=? OR m.to_user=? GROUP BY other ORDER BY last_id DESC", (uid, uid, uid, uid)).fetchall()
+    rows = []
+    for t in talks:
+        o = con.execute("SELECT * FROM users WHERE id=?", (t["other"],)).fetchone()
+        last = con.execute("SELECT * FROM messages WHERE id=?", (t["last_id"],)).fetchone()
+        rows.append({"u": o, "name": who(o), "last": last, "new": t["new"], "mine": last["from_user"] == uid})
+    people = con.execute("SELECT * FROM users WHERE id<>? AND anonymous=0 ORDER BY name", (uid,)).fetchall()
+    return render_template("social_messages.html", talks=rows, people=people, other=None)
+
+
+@server.route("/social/messages/<int:other_id>", methods=["GET", "POST"])
+@login_required
+def social_thread(other_id):
+    con, uid = get_db(), current_user()["id"]
+    other = can_message(uid, other_id)
+    if not other:
+        abort(404)
+    if request.method == "POST":
+        body = request.form.get("body", "").strip()[:POST_MAX]
+        if body:
+            con.execute("INSERT INTO messages (from_user, to_user, body) VALUES (?,?,?)", (uid, other_id, body))
+            con.commit()
+        return redirect(url_for("social_thread", other_id=other_id) + "#end")
+    con.execute("UPDATE messages SET read=1 WHERE from_user=? AND to_user=?", (other_id, uid))
+    con.commit()
+    msgs = con.execute("SELECT * FROM messages WHERE (from_user=? AND to_user=?) OR (from_user=? AND to_user=?) ORDER BY id",
+                       (uid, other_id, other_id, uid)).fetchall()
+    return render_template("social_thread.html", other=other, name=who(other), msgs=msgs)
+
+
+@server.post("/social/collaborate/suggest")
+@login_required
+def social_suggest():
+    u = current_user()
+    me_text = matching.member_text(get_db(), u)
+    if not me_text.strip():
+        flash("Tell us a little first: say what you're into, or add a work.")
+        return redirect(url_for("profile"))
+    result = matching.recommend(me_text, matching.people_items(get_db(), u), tier=request.form.get("tier", "cheap"))
+    matching.save_people(get_db(), u["id"], result)
+    if result.get("note"):
+        flash(result["note"])
+    return redirect(url_for("circle"))
+
 # ---------- inner circle: collaboration requests and activity ----------
 
+@server.get("/social/collaborate")
 @server.get("/circle")
 @login_required
 def circle():
@@ -1056,8 +1538,13 @@ def circle():
                            (uid,)).fetchall()
     feed = con.execute("SELECT a.*, u.name, u.anonymous FROM activity a LEFT JOIN users u ON u.id=a.user_id "
                        "WHERE a.public=1 ORDER BY a.id DESC LIMIT 30").fetchall()
+    suggestions, when = matching.load_people(con, uid)
+    if suggestions:     # drop anyone who has since made their name private or left
+        ok = {p["id"] for p in people}
+        suggestions["items"] = [s for s in suggestions["items"] if int(s["id"].split(":")[1]) in ok]
     return render_template("circle.html", incoming=incoming, outgoing=outgoing, people=people, my_shows=my_shows,
-                           feed=feed, preselect=request.args.get("to", type=int))
+                           feed=feed, preselect=request.args.get("to", type=int), suggestions=suggestions, when=when,
+                           me_text=matching.member_text(con, current_user()))
 
 
 @server.post("/circle/request")
@@ -1091,7 +1578,7 @@ def circle_answer(req_id, answer):
             con.execute("INSERT OR IGNORE INTO show_members (show_id, user_id, role) VALUES (?,?, 'cohost')", (r["show_id"], uid))
         log_activity("started a collaboration", "", public=True)
     con.commit()
-    flash("Accepted. You can now add your works to that show in the Curation Studio." if answer == "accept" and r["show_id"]
+    flash("Accepted. You can now add your works to that show (Social, Collaborate, Your shows)." if answer == "accept" and r["show_id"]
           else ("Accepted." if answer == "accept" else "Declined."))
     return redirect(url_for("circle"))
 

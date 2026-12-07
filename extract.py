@@ -272,3 +272,147 @@ def look_up(found: dict, blank: list, ask=None) -> dict:
             out[field] = {"value": value, "why": why or "found online",
                           "source": {"url": page["url"], "title": (page.get("title") or "")[:120]}}
     return out
+
+
+# ---------- "About this work": a short write-up for the owner (Dec 7) ----------
+# Like asking a knowledgeable friend: who probably made it and how sure that is, a little about the
+# artist, a reading of the work, and what would settle any doubt. Owner-only, and every fact about
+# the artist must point to a page the web search really returned. Never prices, values or auction
+# results, and never "authentic": LawHa doesn't judge that. The owner's comment, notes, where they
+# got it and their name are never sent; only the photo and the work's details.
+
+ABOUT_PROMPT = """You help someone understand an artwork they own, like a knowledgeable, careful friend.
+You get the photo and the details the owner has confirmed: {known}
+
+Write a short write-up as JSON:
+- "artist": who probably made it. {artist_rule}
+  Give {{"name", "confidence": "high" | "medium" | "low", "evidence": "owner" | "signature" | "label" | "style",
+  "why": one sentence}}. Use "signature" or "label" only if you can actually read one in the photo, and say what it reads.
+- "about_artist": up to 4 short facts about the artist (where they're from, training, what they're known for,
+  where they show). Each {{"text", "source_url"}}, from the pages you found. Leave it empty if you found none.
+- "reading": 2-3 sentences on what you see in THIS work (subject, colours, surface, technique) and how it
+  fits the artist's known style. Describe; don't invent its history.
+- "to_check": 2-4 short, practical steps that would settle what's uncertain (e.g. a close-up of the
+  signature, the label or writing on the back, whether a date reads '84 or '94, who to ask).
+- "documenting": 1-3 short steps to keep a good record of it (e.g. ask the artist or their gallery for a
+  certificate, note the title and medium from the back, keep the receipt).
+
+Hard rules:
+- Never give a price, a value, an estimate, an auction result, or say whether it is authentic, genuine or fake.
+- Never use auction, sale or marketplace pages (auction houses, art marketplaces, price databases).
+- If you can't tell, say so plainly. Never present a guess as a fact.
+Return ONLY JSON."""
+
+NO_PRICE = (r"[$€£]|\b(?:worth|valu\w*|price\w*|priced|apprais\w*|investment|auction\w*|sold|estimate[sd]?"
+            r"|authentic\w*|genuine|fake|forger\w*)\b")
+CONFIDENCE = {"high": "Fairly sure", "medium": "Possibly", "low": "A guess"}
+
+
+def _clean(text, n=400):
+    text = re.sub(r"\s+", " ", str(text or "")).strip()[:n]
+    return "" if re.search(NO_PRICE, text, flags=re.I) else text
+
+
+def about_work(details: dict, photo_url: str = "", ask=None) -> dict:
+    """Returns {"artist", "about_artist": [{text, source}], "reading", "to_check", "documenting",
+    "sources", "note"} for the owner's eyes only. Anything not backed as the rules ask is left out."""
+    details = {k: v for k, v in (details or {}).items() if v and k in ("artist", "title", "year", "medium", "size", "series", "edition")}
+    if os.environ.get("MOCK") == "1" and ask is None:
+        return {"note": "Practice mode: no AI. Turn practice mode off to get a write-up."}
+    rule = ("The owner says it is by this artist: use that name, evidence \"owner\"." if details.get("artist") else
+            "The owner hasn't named the artist. Name one ONLY if you can read a signature or label in the photo; "
+            "otherwise give {\"name\": \"\", \"why\": \"...\"} and say what would help.")
+    content = [{"type": "text", "text": "Details: " + json.dumps(details)}]
+    if photo_url:
+        content.append({"type": "image_url", "image_url": {"url": photo_url}})
+    msgs = [{"role": "system", "content": ABOUT_PROMPT.format(known=json.dumps(details), artist_rule=rule)},
+            {"role": "user", "content": content}]
+    extra = {"plugins": [{"id": "web", "engine": "exa", "max_results": 6, "exclude_domains": SALE_SITES}]}
+    answer = None
+    for t in [os.environ.get("LAWHA_GUESS_TIER", "strong"), "cheap"]:
+        try:
+            answer = (ask or post_json)(msgs, t, extra=extra)
+            break
+        except Exception:
+            continue
+    if not answer or not isinstance(answer.get("data"), dict):
+        return {"note": "The AI couldn't be reached. Please try again in a minute."}
+    data = answer["data"]
+    pages = {p["url"].rstrip("/"): p for p in answer.get("sources") or []
+             if p.get("url", "").startswith("http") and not sale_page(p["url"])}
+    out = {"artist": None, "about_artist": [], "reading": "", "to_check": [], "documenting": [],
+           "model": answer.get("model", ""), "cost": answer.get("cost") or 0.0}
+    a = data.get("artist") if isinstance(data.get("artist"), dict) else {}
+    name, evidence = _clean(a.get("name"), 120), str(a.get("evidence") or "")
+    if details.get("artist"):
+        name, evidence = details["artist"], "owner"
+    elif evidence not in ("signature", "label"):
+        if name:                              # no readable signature or label: the AI doesn't name anyone,
+            a = {"why": "No signature or label could be read in the photo, so LawHa won't guess the artist. "
+                        "A close-up of the signature or of the back would help."}   # not even in its reason
+        name = ""
+    if name:
+        conf = str(a.get("confidence") or "low").lower()
+        out["artist"] = {"name": name, "evidence": evidence, "why": _clean(a.get("why"), 240),
+                         "confidence": "owner" if evidence == "owner" else (conf if conf in CONFIDENCE else "low")}
+    elif _clean(a.get("why"), 240):
+        out["artist"] = {"name": "", "why": _clean(a.get("why"), 240), "evidence": "", "confidence": ""}
+    if name:                                  # facts about an artist only if we have a name, and a page for each
+        for item in (data.get("about_artist") or [])[:4]:
+            if not isinstance(item, dict):
+                continue
+            page = pages.get(str(item.get("source_url") or "").rstrip("/"))
+            text = _clean(item.get("text"), 300)
+            if text and page:
+                out["about_artist"].append({"text": text, "source": {"url": page["url"], "title": (page.get("title") or "")[:120]}})
+    out["reading"] = _clean(data.get("reading"), 700)
+    for key, n in (("to_check", 4), ("documenting", 3)):
+        out[key] = [x for x in (_clean(s, 240) for s in (data.get(key) or [])[:n] if isinstance(s, str)) if x]
+    return out
+
+
+# ---------- Summaries of members and artists ----------
+
+SUMMARY_PROMPT = """You write a short, warm summary of {who} for their page on LawHa, an app where art
+collectors, artists and galleries share works and meet. Use ONLY the facts below, which come from what
+they shared on LawHa. Write 2 or 3 plain sentences a friend would write: what they collect or make, the
+materials, subjects and places that come up, and who might enjoy connecting with them.
+Rules: no facts that aren't below (no birth years, schools, shows or awards unless listed); no prices,
+values, investment talk or claims that works are authentic; nothing about their private life; no
+art-insider phrases. If there's too little to say, write one honest sentence.
+Return JSON: {{"summary": "..."}}"""
+
+
+def _grounded_sentences(text: str, facts: str) -> str:
+    """Keeps sentences whose names and numbers all appear in the facts; drops any with price words."""
+    keep, low = [], facts.lower()
+    for s in re.split(r"(?<=[.!?])\s+", text.strip()):
+        if not s or re.search(NO_PRICE, s, flags=re.I):
+            continue
+        words = re.findall(r"\b[\w'’-]+\b", s)
+        names = [w for i, w in enumerate(words) if i > 0 and w[:1].isupper() and w.lower() not in ("i", "lawha")]
+        numbers = re.findall(r"\b\d{2,4}\b", s)
+        if all(n.lower() in low for n in names + numbers):
+            keep.append(s)
+    return " ".join(keep)[:600]
+
+
+def summarize(who: str, facts: list, ask=None) -> dict:
+    """An AI summary of a member or an artist from what's on LawHa. Returns {"summary"} or {"note"}."""
+    facts = [str(f).strip() for f in facts if str(f or "").strip()]
+    if not facts:
+        return {"note": "There's nothing shared yet to write a summary from."}
+    if os.environ.get("MOCK") == "1" and ask is None:
+        return {"note": "Practice mode: no AI. Turn practice mode off to get a summary."}
+    text = "\n".join("- " + f[:400] for f in facts[:40])
+    msgs = [{"role": "system", "content": SUMMARY_PROMPT.format(who=who)},
+            {"role": "user", "content": "Facts:\n" + text}]
+    try:
+        answer = (ask or post_json)(msgs, "cheap")
+    except Exception:
+        return {"note": "The AI couldn't be reached. Please try again in a minute."}
+    data = answer.get("data") if isinstance(answer, dict) else None
+    summary = _grounded_sentences(str((data or {}).get("summary") or ""), text) if isinstance(data, dict) else ""
+    if not summary:
+        return {"note": "The AI's summary didn't stick to what's shared on LawHa, so it was left out. Try again later."}
+    return {"summary": summary}

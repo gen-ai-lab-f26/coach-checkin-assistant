@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf, tiles with context %}
+{% block title %}{{ m.name }} · LawHa{% endblock %}
+{% block content %}
+<div class="member-head">
+  <span class="avatar">{{ m.name[0] }}</span>
+  <div><h1 style="margin:0">{{ m.name }}</h1><div class="muted small">{{ ROLES[m.role] }}{% if m.location %} · {{ m.location }}{% endif %} · {{ works|length }} work{{ '' if works|length == 1 else 's' }} shared{% if posts %} · {{ posts }} post{{ '' if posts == 1 else 's' }}{% endif %}</div></div>
+</div>
+{% if m.bio %}<p class="lede" style="margin-top:14px">{{ m.bio }}</p>{% endif %}
+{% if summary %}<div class="ai-summary"><p class="serif" style="margin:0">{{ summary }}</p><p class="small muted" style="margin:4px 0 0">Summary written by LawHa's AI from what {{ m.name }} shares here.</p></div>{% endif %}
+{% if mine %}
+<div class="panel" style="margin:14px 0">
+  {% if m.summary and not m.summary_public %}<p class="small muted" style="margin-top:0">Only you can see this draft:</p><p class="serif">{{ m.summary }}</p>{% endif %}
+  <div class="row">
+    <form method="post" action="{{ url_for('member_summary') }}">{{ csrf() }}<button class="quiet small-btn" type="submit" data-busy="Writing…">{{ 'Write it again' if m.summary else 'Write my summary with AI' }}</button></form>
+    {% if m.summary %}<form method="post" action="{{ url_for('member_summary') }}">{{ csrf() }}<input type="hidden" name="action" value="{{ 'hide' if m.summary_public else 'show' }}"><button class="small-btn{{ ' quiet' if m.summary_public }}" type="submit">{{ 'Hide from my page' if m.summary_public else 'Show on my page' }}</button></form>{% endif %}
+    <a class="button quiet small-btn" href="{{ url_for('arrange') }}">Arrange</a>
+  </div>
+  <p class="small muted" style="margin-bottom:0">The AI only reads your profile, the works you share and your posts. Nothing private.</p>
+</div>
+{% elif me %}<p><a class="button small-btn" href="{{ url_for('social_thread', other_id=m.id) }}">Message</a></p>{% endif %}
+{% if works %}{{ tiles(works, look) }}{% else %}<p class="muted">No shared works yet.</p>{% endif %}
+<script src="{{ url_for('static', filename='form.js') }}"></script>
+{% endblock %}

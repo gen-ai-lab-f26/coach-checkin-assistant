@@ -1,13 +1,27 @@
-{% extends "base.html" %}{% from "_macros.html" import work_card with context %}
+{% extends "base.html" %}{% from "_macros.html" import work_card, csrf with context %}
 {% block title %}{{ a.name }} · LawHa{% endblock %}
 {% block content %}
 <p class="kicker">Artist{% if a.is_sample %} · Sample{% endif %}</p>
 <h1>{{ a.name }}</h1>
 {% if a.location %}<p class="muted">{{ a.location }}</p>{% endif %}
+{% if not a.user_id and not a.is_sample %}
+<div class="panel claim">
+  <p style="margin:0"><strong>{{ a.name }} hasn't joined LawHa yet.</strong> This page gathers the works members have shared. When {{ a.name }} joins, the page becomes theirs to run.</p>
+  {% if claimed %}<p class="small muted" style="margin:8px 0 0">You've asked to take over this page. We'll be in touch to confirm it's you.</p>
+  {% elif me %}<details style="margin-top:10px"><summary class="small">Are you {{ a.name }}? Ask to take over this page</summary>
+    <form method="post" action="{{ url_for('artist_claim', artist_id=a.id) }}" style="margin-top:8px"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label class="small">Anything that helps us confirm it's you (optional): your website or Instagram</label><input name="note" maxlength="500">
+      <button type="submit" style="margin-top:8px">This is me</button></form></details>
+  {% else %}<p class="small" style="margin:8px 0 0">Are you {{ a.name }}? <a href="{{ url_for('signup') }}">Join LawHa</a> to take over this page.</p>{% endif %}
+</div>
+{% endif %}
 {% if a.bio %}<p class="lede" style="margin-top:16px">{{ a.bio }}</p>{% endif %}
+{% if a.summary %}<div class="ai-summary" style="max-width:760px"><p class="serif" style="margin:0">{{ a.summary }}</p><p class="small muted" style="margin:4px 0 0">Written by LawHa's AI from {{ 'what ' + a.name + ' shares' if a.user_id else 'the works members shared' }} on LawHa{% if a.summary_at %}, {{ a.summary_at[:10] }}{% endif %}.</p></div>{% endif %}
+{% if me and not a.is_sample and (not a.user_id or a.user_id == me.id) %}<form method="post" action="{{ url_for('artist_summary', artist_id=a.id) }}" style="margin:8px 0">{{ csrf() }}<button class="quiet small-btn" type="submit" data-busy="Writing…">{{ 'Update the summary' if a.summary else 'Write a summary with AI' }}</button></form>{% endif %}
 {% if a.audience %}<div class="panel" style="max-width:760px"><p class="kicker">Who they're hoping to reach</p><p class="serif" style="margin:0">{{ a.audience }}</p></div>{% endif %}
 <section class="section">
   <div class="section-head"><h2>Works</h2></div>
   {% if works %}<div class="grid">{% for w in works %}{{ work_card(w) }}{% endfor %}</div>{% else %}<p class="muted">No public works yet.</p>{% endif %}
 </section>
+<script src="{{ url_for('static', filename='form.js') }}"></script>
 {% endblock %}

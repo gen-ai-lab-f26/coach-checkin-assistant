@@ -1,12 +1,34 @@
 {% extends "base.html" %}{% from "_macros.html" import csrf with context %}
-{% block title %}Inner Circle · LawHa{% endblock %}
+{% block title %}Collaborate · LawHa{% endblock %}
 {% block content %}
-<p class="kicker">Collaborate</p><h1>Inner Circle</h1>
-<p class="muted">Ask a gallery, artist or collector to work with you, for example to co-host a show. Members who keep their name private don't appear here.</p>
+{% with active='collaborate' %}{% include "_social_tabs.html" %}{% endwith %}
+<h1 style="margin-top:0">People to meet</h1>
+<p class="muted" style="max-width:760px">LawHa's AI looks at what you're into and what you own or make, and suggests collectors, artists and galleries to get to know, with a reason for each. It only uses what other members show publicly. Members who keep their name private don't appear here.</p>
+<div class="panel">
+  <form method="post" action="{{ url_for('social_suggest') }}" class="row">{{ csrf() }}
+    <button type="submit" {{ 'disabled' if not me_text }}>{{ 'Suggest again' if suggestions else 'Suggest people' }}</button>
+    {% if not me_text %}<span class="small"><a href="{{ url_for('profile') }}">Say what you're into</a> first.</span>{% endif %}
+  </form>
+  {% if suggestions %}
+  <div class="people">
+    {% for s in suggestions['items'] %}{% set pid = s.id.split(':')[1]|int %}
+    <div class="person"><span class="avatar">{{ s.title[0] }}</span>
+      <div style="flex:1"><strong>{{ s.title }}</strong> <span class="small muted">{{ s.subtitle }}</span>
+        <p class="small" style="margin:4px 0">{{ s.reason }}</p>
+        <div class="row small"><a href="{{ url_for('social_thread', other_id=pid) }}">Message</a><a href="{{ url_for('circle', to=pid) }}#ask">Ask to collaborate</a></div></div></div>
+    {% else %}<p class="small muted">No one to suggest yet. As more members join and share works, suggestions appear here.</p>{% endfor %}
+  </div>
+  <p class="small muted" style="margin:10px 0 0">{% if suggestions['items'] and suggestions['items'][0].by == 'ai' %}Reasons written by AI and checked by LawHa.{% else %}Reasons are words you have in common.{% endif %} Suggested {{ (when or "")[:10] }}.</p>
+  {% endif %}
+</div>
+<div class="panel">
+  <div class="section-head" style="margin-bottom:10px"><h3 style="margin:0">Make a show together</h3><a href="{{ url_for('studio') }}">Your shows</a></div>
+  <p class="small" style="margin:0">Pick works, and LawHa's AI drafts the labels and a short statement for you to check and approve. Then invite others below to co-host.</p>
+</div>
 <div class="two">
 <div>
   <div class="panel">
-    <h3>Ask someone to collaborate</h3>
+    <h3 id="ask">Ask someone to collaborate</h3>
     {% if people %}
     <form method="post" action="{{ url_for('circle_request') }}">{{ csrf() }}
       <label>Who</label>

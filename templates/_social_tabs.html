@@ -1,0 +1,5 @@
+<p class="kicker">Social</p>
+<nav class="subtabs" aria-label="Social">
+  <a href="{{ url_for('social_messages') }}" class="{{ 'on' if active == 'messages' }}">Messages{% if unread %} <span class="count">{{ unread }}</span>{% endif %}</a>
+  <a href="{{ url_for('circle') }}" class="{{ 'on' if active == 'collaborate' }}">Collaborate</a>
+</nav>

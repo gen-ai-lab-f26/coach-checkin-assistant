@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import csrf with context %}
-{% block title %}Curation Studio · LawHa{% endblock %}{% block mainclass %}narrow{% endblock %}
+{% block title %}Make a show · LawHa{% endblock %}{% block mainclass %}narrow{% endblock %}
 {% block content %}
-<p class="kicker">Make a show</p><h1>Curation Studio</h1>
+<p class="kicker"><a href="{{ url_for('circle') }}">Social · Collaborate</a></p><h1>Make a show together</h1>
 <p class="muted">Put works from your inventory into a show. LawHa writes a short label for each one; you check and approve every label before anyone else sees it. You can invite a gallery, artist or collector to co-host.</p>
 <form method="post" action="{{ url_for('studio_new') }}" class="panel row">{{ csrf() }}
   <input type="text" name="title" placeholder="Name your show" style="flex:1;min-width:220px" required><button type="submit">Start a show</button>

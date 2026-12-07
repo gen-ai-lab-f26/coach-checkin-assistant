@@ -27,6 +27,7 @@ KINDS = {
     "release": "New from the artist",
     "exhibition": "Online exhibition",
     "artist": "An artist to work with",
+    "person": "Someone to meet",
 }
 
 STOP = set("""about above after again against also among another around because been before being
@@ -40,7 +41,7 @@ afford start starting life daily sample fictional show shows together""".split()
 
 SYSTEM_PROMPT = """You are LawHa's recommender. LawHa helps young collectors and upcoming artists
 stumble on art they will care about. You get one member's profile and a short list of items
-(pieces, new works, online exhibitions or artists). Pick up to 6 items that fit this member best.
+(pieces, new works, online exhibitions, artists or people to meet). Pick up to 6 items that fit this member best.
 For each, write ONE sentence (at most 30 words) on why it fits, using only what the profile and
 the item say.
 
@@ -211,4 +212,38 @@ def save(con, user_id, result):
 
 def load(con, user_id):
     row = con.execute("SELECT * FROM matches WHERE user_id=?", (user_id,)).fetchone()
+    return (json.loads(row["data"]), row["created"]) if row else (None, None)
+
+
+# ---------- people to meet (Social > Collaborate) ----------
+
+def people_items(con, user) -> list:
+    """Other members this member could meet. Only what they show publicly: role, place, bio, the
+    artist's "who I hope to reach", and the media and artists of works they chose to share.
+    Never their private works, and never what they told LawHa they're into (that stays private)."""
+    items = []
+    for p in con.execute("SELECT u.*, a.audience FROM users u LEFT JOIN artists a ON a.user_id=u.id "
+                         "WHERE u.id<>? AND u.anonymous=0", (user["id"],)).fetchall():
+        shared_works = con.execute("SELECT medium, artist_name FROM works WHERE owner_id=? AND visibility='public'",
+                                   (p["id"],)).fetchall()
+        media = sorted({w["medium"] for w in shared_works if w["medium"]})
+        names = sorted({w["artist_name"] for w in shared_works if w["artist_name"]})
+        role = {"collector": "Collector", "artist": "Artist", "gallery": "Gallery"}.get(p["role"], "Member")
+        items.append({"id": f"person:{p['id']}", "kind": "person", "title": p["name"],
+                      "subtitle": ", ".join(x for x in (role, p["location"]) if x), "link": f"/social/messages/{p['id']}",
+                      "image": "", "person_id": p["id"],
+                      "text": _join(("Role", role), ("Based in", p["location"]), ("About", p["bio"]),
+                                    ("Hopes to reach", p["audience"]), ("Shares works in", ", ".join(media)),
+                                    ("Shares works by", ", ".join(names)))})
+    return items
+
+
+def save_people(con, user_id, result):
+    con.execute("INSERT OR REPLACE INTO people_matches (user_id, data, created) VALUES (?,?, CURRENT_TIMESTAMP)",
+                (user_id, json.dumps(result)))
+    con.commit()
+
+
+def load_people(con, user_id):
+    row = con.execute("SELECT * FROM people_matches WHERE user_id=?", (user_id,)).fetchone()
     return (json.loads(row["data"]), row["created"]) if row else (None, None)

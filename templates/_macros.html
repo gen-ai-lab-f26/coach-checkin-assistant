@@ -13,3 +13,15 @@
 </a>
 {% endmacro %}
 {% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
+
+{# A collection laid out by its owner: tiles of different sizes on the background they chose. #}
+{% macro tiles(works, look, owner=False) %}
+<div class="tiles{{ ' fill' if look.fit == 'fill' }}{{ ' dark' if look.dark }}" style="--tile-bg:{{ look.bg }}">
+  {% for w in works %}{% set src = work_img(w) %}
+  <a class="tile t-{{ w.tile or 'small' }}" href="{{ url_for('artwork', work_id=w.id) }}" title="{{ w.title or 'Untitled' }}">
+    {% if src %}<img src="{{ src }}" alt="{{ w.title or 'Untitled' }}" loading="lazy">{% else %}<span class="noimg small">{{ w.title or 'Untitled' }}</span>{% endif %}
+    {% if owner and w.visibility != 'public' %}<span class="lock" title="Only you">Private</span>{% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% endmacro %}

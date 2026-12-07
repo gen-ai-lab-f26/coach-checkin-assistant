@@ -1,0 +1,56 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
+{% block title %}Arrange · LawHa{% endblock %}
+{% block content %}
+<p class="kicker">My collection</p><h1 style="margin-top:0">Arrange</h1>
+<p class="muted">Lay out your collection the way you'd hang it: pick a size for each work, move works with the arrows, and choose the background. Others see your shared works this way on your page.</p>
+<form method="post" id="arrange">{{ csrf() }}
+  <div class="panel look">
+    <p class="kicker" style="margin-top:0">Background</p>
+    <div class="swatches">
+      {% for hex, name in BACKGROUNDS.items() %}<label class="swatch" title="{{ name }}"><input type="radio" name="bg" value="{{ hex }}" {{ 'checked' if look.bg|lower == hex }}><span style="background:{{ hex }}"></span><em class="small">{{ name }}</em></label>{% endfor %}
+      <label class="swatch" title="Your own colour"><input type="radio" name="bg" value="custom" {{ 'checked' if look.bg|lower not in BACKGROUNDS }}><input type="color" name="bg_custom" value="{{ look.bg }}" aria-label="Your own colour"><em class="small">Your own</em></label>
+    </div>
+    <p class="kicker">Works in their tiles</p>
+    <label class="inline"><input type="radio" name="fit" value="whole" {{ 'checked' if look.fit == 'whole' }}> Show the whole work</label>
+    <label class="inline"><input type="radio" name="fit" value="fill" {{ 'checked' if look.fit == 'fill' }}> Fill the tile (like Instagram)</label>
+  </div>
+  <div class="tiles arranging{{ ' fill' if look.fit == 'fill' }}{{ ' dark' if look.dark }}" style="--tile-bg:{{ look.bg }}" id="board">
+    {% for w in works %}{% set src = work_img(w) %}
+    <div class="tile t-{{ w.tile or 'small' }}" data-id="{{ w.id }}">
+      <input type="hidden" name="order" value="{{ w.id }}">
+      {% if src %}<img src="{{ src }}" alt="{{ w.title or 'Untitled' }}">{% else %}<span class="noimg small">{{ w.title or 'Untitled' }}</span>{% endif %}
+      <div class="tile-tools">
+        <button type="button" class="mv" data-d="-1" aria-label="Move earlier">‹</button>
+        <select name="tile_{{ w.id }}" aria-label="Size of {{ w.title or 'Untitled' }}">{% for k, n in TILES.items() %}<option value="{{ k }}" {{ 'selected' if (w.tile or 'small') == k }}>{{ n }}</option>{% endfor %}</select>
+        <button type="button" class="mv" data-d="1" aria-label="Move later">›</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="row" style="margin-top:16px"><button type="submit">Save layout</button><a class="button quiet" href="{{ url_for('inventory') }}">Cancel</a></div>
+</form>
+<script>
+(function () {
+  var board = document.getElementById('board'), form = document.getElementById('arrange');
+  board.addEventListener('click', function (e) {
+    var b = e.target.closest('.mv'); if (!b) return;
+    var t = b.closest('.tile'), d = +b.dataset.d;
+    if (d < 0 && t.previousElementSibling) board.insertBefore(t, t.previousElementSibling);
+    if (d > 0 && t.nextElementSibling) board.insertBefore(t.nextElementSibling, t);
+    t.scrollIntoView({block: 'nearest'});
+  });
+  board.addEventListener('change', function (e) {
+    if (e.target.tagName === 'SELECT') { var t = e.target.closest('.tile'); t.className = 'tile t-' + e.target.value; }
+  });
+  form.addEventListener('change', function (e) {
+    if (e.target.name === 'fit') board.classList.toggle('fill', e.target.value === 'fill');
+    var r = form.querySelector('input[name=bg]:checked');
+    var hex = r && r.value === 'custom' ? form.querySelector('[name=bg_custom]').value : (r ? r.value : '#f7f4ef');
+    if (e.target.name === 'bg_custom') { form.querySelector('input[name=bg][value=custom]').checked = true; hex = e.target.value; }
+    board.style.setProperty('--tile-bg', hex);
+    var n = parseInt(hex.slice(1), 16), l = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+    board.classList.toggle('dark', l < 128);
+  });
+})();
+</script>
+{% endblock %}

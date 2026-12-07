@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
+{% block title %}Messages · LawHa{% endblock %}
+{% block content %}
+<div class="feed-col">
+{% with active='messages' %}{% include "_social_tabs.html" %}{% endwith %}
+<div class="panel" style="padding:0">
+  {% for t in talks %}
+  <a class="talk" href="{{ url_for('social_thread', other_id=t.u.id) }}"><span class="avatar">{{ t.name[0] }}</span>
+    <div style="flex:1;min-width:0"><strong>{{ t.name }}</strong>{% if t.new %} <span class="count">{{ t.new }}</span>{% endif %}
+      <div class="small muted ellipsis">{{ 'You: ' if t.mine }}{{ t.last.body }}</div></div>
+    <span class="small muted">{{ t.last.created[5:10] }}</span></a>
+  {% else %}<p class="small muted" style="padding:20px;margin:0">No messages yet. Start one below, or press "Message" on someone's post in the Feed.</p>{% endfor %}
+</div>
+{% if people %}
+<form class="panel" method="get" onsubmit="if(this.to.value){location.href='{{ url_for('social_messages') }}/'+this.to.value;}return false;">
+  <label for="to">New message to</label>
+  <div class="row"><select id="to" name="to" style="flex:1;margin:0"><option value="">Choose a member</option>{% for p in people %}<option value="{{ p.id }}">{{ p.name }} · {{ ROLES[p.role] }}</option>{% endfor %}</select><button>Write</button></div>
+  <p class="small muted" style="margin:8px 0 0">Members who keep their name private aren't listed, but you can reply if they write to you.</p>
+</form>
+{% endif %}
+</div>
+{% endblock %}
