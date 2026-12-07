@@ -60,3 +60,24 @@ def clean_show(show: dict) -> dict:
                     what = "paperwork photo" if key == "paperwork" else "photo"
                     raise PhotoError(f"Work {i + 1}, {what}: {e}")
     return show
+
+
+def crop_photo(raw: bytes, box, pad: float = 0.02) -> bytes:
+    """Crops a cleaned JPEG to box = [left, top, right, bottom] fractions, with a little margin."""
+    img = Image.open(io.BytesIO(raw))
+    w, h = img.size
+    l, t, r, b = box
+    area = (max(0, int((l - pad) * w)), max(0, int((t - pad) * h)),
+            min(w, int((r + pad) * w)), min(h, int((b + pad) * h)))
+    out = io.BytesIO()
+    img.convert("RGB").crop(area).save(out, "JPEG", quality=88)
+    return out.getvalue()
+
+
+def small_data_url(raw: bytes, side: int = 1024) -> str:
+    """A smaller copy of a cleaned photo, for asking the AI (cheaper, and enough to read it)."""
+    img = Image.open(io.BytesIO(raw)).convert("RGB")
+    img.thumbnail((side, side))
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=85)
+    return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()

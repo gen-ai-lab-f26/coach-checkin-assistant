@@ -119,7 +119,11 @@ CREATE TABLE IF NOT EXISTS matches (
 
 # Columns added after the first version: older databases get them on start.
 NEW_COLUMNS = {"users": {"taste": "TEXT DEFAULT ''"},
-               "artists": {"audience": "TEXT DEFAULT ''"}}
+               "artists": {"audience": "TEXT DEFAULT ''"},
+               # Dec 7: series and numbered prints, AI first guesses (kept apart from the owner's
+               # facts), and the uncropped photo when LawHa crops to the artwork.
+               "works": {"series": "TEXT DEFAULT ''", "edition": "TEXT DEFAULT ''",
+                         "guesses": "TEXT DEFAULT '{}'", "photo_original": "TEXT"}}
 
 
 def connect(path=None) -> sqlite3.Connection:

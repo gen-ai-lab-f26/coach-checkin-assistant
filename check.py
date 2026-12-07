@@ -150,6 +150,23 @@ obeyed = extract.read_comments(trick, ask=lambda m, t: {"data": {
 expect("a fact taken from an order to the AI ('ignore your rules…') is dropped", obeyed["facts"], {"medium": "ink drawing"})
 expect("practice mode also skips orders to the AI", extract.by_rules(trick).get("year"), None)
 
+# Dec 7 tester feedback: fill every blank with a first guess, clearly marked as a guess.
+seen = extract.read_work("I think it's part of a series.", "data:image/jpeg;base64,AAAA", known={"title": "Blue"},
+                         ask=lambda m, t: {"data": {
+    "said": {"series": {"value": "Garden", "quote": "the Garden series"}},
+    "guesses": {"artist": {"value": "Test Guess Artist", "why": "signature bottom right"},
+                "title": {"value": "Something else", "why": "x"},
+                "edition": {"value": "12/50", "why": "pencil number, lower left"},
+                "medium": {"value": "Original oil painting worth $5,000", "why": "style"}},
+    "crop": [0.1, 0.08, 0.92, 0.9]}})
+expect("blank fields get an AI first guess with a reason", seen["guesses"].get("artist"),
+       {"value": "Test Guess Artist", "why": "signature bottom right"})
+expect("a guess never overwrites what the owner typed", "title" in seen["guesses"], False)
+expect("a guess about value or authenticity is thrown away", "medium" in seen["guesses"], False)
+expect("a series the owner didn't write is not taken as their fact", seen["facts"], {})
+expect("the box around the artwork is kept for cropping", seen["crop"], [0.1, 0.08, 0.92, 0.9])
+expect("a crop that would keep almost the whole photo is skipped", extract._crop_box([0, 0, 1, 0.99]), None)
+
 print("\n— The app: browsing, accounts, privacy, shows, collaboration —")
 
 
@@ -184,6 +201,10 @@ with host.session_transaction() as sess:
 pw_row = lawha_db.connect(os.environ["LAWHA_DB"]).execute("SELECT pw_hash FROM users WHERE email='host@example.com'").fetchone()
 expect("passwords are stored scrambled, never as typed", "a-long-test-password" not in pw_row[0] and pw_row[0].startswith("scrypt"))
 
+page = host.get("/inventory/new").get_data(as_text=True)
+js = (ROOT / "static" / "photo.js").read_text(encoding="utf-8")
+expect("Add a work offers 'Take a photo' (opens the phone camera) and 'Choose a photo'",
+       'data-pick="camera"' in page and 'data-pick="library"' in page and '"capture", "environment"' in js)
 r = post(host, "/inventory/new", {
     "artist": "Laila Haddad", "title": "Blue Courtyard", "year": "", "visibility": "public",
     "comments": "Oil on canvas, 91 × 61 cm. I bought it from a small gallery in Beirut. It hangs in the hallway.",
@@ -209,6 +230,43 @@ expect("the owner can see their private photo", host.get(f"/media/work/{wid}/pho
 expect("a visitor can't see a private work or its photo",
        [anon.get(f"/artworks/{wid}").status_code, anon.get(f"/media/work/{wid}/photo").status_code], [404, 404])
 expect("a private work isn't listed in Artworks", b"Blue Courtyard" not in anon.get("/artworks").data)
+
+# A second work, read by a stand-in AI that guesses the artist and edition and finds the artwork in the photo.
+_mock, _ask = os.environ.get("MOCK"), extract.post_json
+os.environ["MOCK"], extract.post_json = "0", lambda m, t: {"data": {
+    "said": {"size": {"value": "50 x 70 cm", "quote": "50 x 70 cm"}},
+    "guesses": {"artist": {"value": "Test Guess Artist", "why": "signature bottom right"},
+                "edition": {"value": "12/50", "why": "pencil number, lower left"}},
+    "crop": [0.2, 0.1, 0.8, 0.9]}}
+r = post(host, "/inventory/new", {"title": "Garden Print", "comments": "Screen print, 50 x 70 cm.", "visibility": "public",
+                                  "photo": (io.BytesIO(buf.getvalue()), "wall.jpg")}, content_type="multipart/form-data")
+os.environ["MOCK"], extract.post_json = _mock, _ask
+g = con.execute("SELECT * FROM works WHERE title='Garden Print'").fetchone()
+expect("an AI guess is saved apart from the owner's facts",
+       (g["artist_name"], json.loads(g["guesses"])["artist"]["value"], json.loads(g["sources"])["artist"]),
+       ("", "Test Guess Artist", "estimate"))
+review = host.get(r.headers["Location"]).get_data(as_text=True)
+expect("the review screen marks it 'AI guess' and says why", "AI guess" in review and "signature bottom right" in review)
+expect("every detail is labelled optional", review.count('class="optional"'), len(lawha.FIELD_LABELS))
+cut = Image.open(lawha_db.UPLOADS / g["photo_file"]).size
+expect("the photo is cropped to the artwork and the original is kept",
+       (cut[0] < Image.open(lawha_db.UPLOADS / g["photo_original"]).size[0], g["photo_original"] is not None), (True, True))
+form = {"title": "Garden Print", "src_title": "memory", "artist": "Test Guess Artist", "src_artist": "estimate",
+        "medium_pick": "other", "medium": "Screen print with gold leaf", "src_medium": "memory",
+        "edition_n": "12", "edition_of": "50", "src_edition": "memory", "series": "Gardens", "src_series": "memory",
+        "size": "50 x 70 cm", "src_size": "memory", "visibility": "public"}
+post(host, f"/inventory/{g['id']}/edit", form)
+g = con.execute("SELECT * FROM works WHERE id=?", (g["id"],)).fetchone()
+expect("medium 'Other' keeps the owner's own words; edition boxes save as 12/50",
+       (g["medium"], g["edition"], g["series"]), ("Screen print with gold leaf", "12/50", "Gardens"))
+page = anon.get(f"/artworks/{g['id']}").get_data(as_text=True)
+expect("a guess the owner hasn't confirmed never shows on the public page", "Test Guess Artist" not in page and "Gardens" in page)
+post(host, f"/inventory/{g['id']}/edit", dict(form, src_artist="memory", medium_pick="Screen print", use_original="1"))
+g = con.execute("SELECT * FROM works WHERE id=?", (g["id"],)).fetchone()
+expect("once the owner confirms a guess, it becomes their fact",
+       (g["artist_name"], g["medium"], json.loads(g["guesses"])), ("Test Guess Artist", "Screen print", {}))
+expect("'use my original photo' undoes the crop", (g["photo_original"], Image.open(lawha_db.UPLOADS / g["photo_file"]).size[0]),
+       (None, 2000))
 
 post(host, "/studio/new", {"title": "Our Hallway"})
 sid = con.execute("SELECT id FROM shows WHERE title='Our Hallway'").fetchone()[0]

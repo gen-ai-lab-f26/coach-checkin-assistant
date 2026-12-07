@@ -11,7 +11,7 @@
   <tr>
     <td style="width:90px">{% if w.photo_file %}<img src="{{ url_for('media', work_id=w.id, kind='photo') }}" alt="" style="width:80px;height:80px;object-fit:cover">{% else %}<div class="noimg" style="width:80px;height:80px">No photo</div>{% endif %}</td>
     <td><strong class="serif" style="font-size:17px">{{ w.title or 'Untitled' }}</strong><br><span class="muted small">{{ w.artist_name or 'Artist unknown' }}{% if w.year %}, {{ w.year }}{% endif %}</span></td>
-    <td class="small">{% set known = (w.sources|fromjson).values()|select('ne','unknown')|list %}{{ known|length }} of 6 known{% if w.paperwork_file %} · <span class="badge">Has paperwork</span>{% endif %}</td>
+    <td class="small">{% set src = (w.sources|fromjson).values()|list %}{{ src|select('in',['memory','paperwork'])|list|length }} of {{ FIELD_LABELS|length }} known{% if 'estimate' in src %} · {{ src|select('eq','estimate')|list|length }} AI guesses to check{% endif %}{% if w.paperwork_file %} · <span class="badge">Has paperwork</span>{% endif %}</td>
     <td class="small">{{ 'Everyone' if w.visibility == 'public' else 'Only you' }}</td>
     <td class="row"><a class="button quiet" href="{{ url_for('work_form', work_id=w.id) }}">Edit</a>
       <form method="post" action="{{ url_for('work_delete', work_id=w.id) }}" onsubmit="return confirm('Delete this work and its photos?')">{{ csrf() }}<button class="danger">Delete</button></form></td>

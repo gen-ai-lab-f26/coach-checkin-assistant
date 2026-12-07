@@ -7,7 +7,7 @@ collector's confirmation, even if they came from the collector's own notes).
 """
 import re
 
-FACT_FIELDS = ["artist", "title", "year", "medium", "size", "acquired"]
+FACT_FIELDS = ["artist", "title", "year", "medium", "size", "acquired", "series", "edition"]
 SOURCES = {"paperwork": "from paperwork", "memory": "from memory", "unknown": "unknown"}
 
 
@@ -27,7 +27,9 @@ def facts_line(work: dict) -> str:
         return f["value"] if f["value"] else unknown
 
     return (f"{v('artist', 'Artist unknown')} — {v('title', 'Title unknown')}, {v('year', 'date unknown')}. "
-            f"{v('medium', 'Medium unknown')}. {v('size', 'Size unknown')}.")
+            f"{v('medium', 'Medium unknown')}. {v('size', 'Size unknown')}."
+            + (f" From the series {fact(work, 'series')['value']}." if fact(work, "series")["value"] else "")
+            + (f" Edition {fact(work, 'edition')['value']}." if fact(work, "edition")["value"] else ""))
 
 
 def fact_sources(work: dict) -> list:

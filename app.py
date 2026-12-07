@@ -30,15 +30,23 @@ import extract
 import matching
 from core import call_model
 from guardrails import FACT_FIELDS, check, facts_line, find_flags, input_corpus, ready_to_publish
-from privacy import PhotoError, clean_photo
+from privacy import PhotoError, clean_photo, crop_photo, small_data_url
 
 ROOT = Path(__file__).resolve().parent
 ROLES = {"collector": "Collector", "artist": "Artist", "gallery": "Gallery"}
 SOURCES = {"memory": "I remember", "paperwork": "I have paperwork", "unknown": "I don't know"}
-FIELD_LABELS = {"artist": "Artist", "title": "Title", "year": "Year", "medium": "Medium",
-                "size": "Size", "acquired": "Where and when you got it"}
+# On the review form a blank can also hold the AI's first guess. A guess is saved apart from the
+# owner's facts (works.guesses) and is never shown on labels, public pages or For You.
+FORM_SOURCES = {"estimate": "AI guess, not checked", **SOURCES}
+FIELD_LABELS = {"artist": "Artist", "title": "Title", "year": "Year it was made", "medium": "Medium",
+                "size": "Size", "acquired": "Where and when you got it", "series": "Series",
+                "edition": "Edition number (for prints)"}
 COLUMN = {"artist": "artist_name", "title": "title", "year": "year", "medium": "medium",
-          "size": "size", "acquired": "acquired"}
+          "size": "size", "acquired": "acquired", "series": "series", "edition": "edition"}
+MEDIUMS = ["Oil on canvas", "Acrylic on canvas", "Oil or acrylic on paper", "Watercolour on paper",
+           "Ink on paper", "Pencil or charcoal on paper", "Pastel", "Mixed media", "Collage",
+           "Screen print", "Lithograph", "Etching", "Woodcut or linocut", "Giclée print",
+           "Photograph", "Digital art", "Sculpture", "Ceramic", "Textile", "Glass"]
 
 server = Flask(__name__, template_folder=str(ROOT / "templates"), static_folder=str(ROOT / "static"))
 server.config.update(
@@ -164,7 +172,7 @@ server.add_template_filter(lambda s: json.loads(s or "{}"), "fromjson")
 @server.context_processor
 def inject():
     return {"me": current_user(), "csrf_token": session.get("csrf", ""), "ROLES": ROLES, "SOURCES": SOURCES,
-            "FIELD_LABELS": FIELD_LABELS, "display_name": display_name, "work_img": work_img,
+            "FIELD_LABELS": FIELD_LABELS, "FORM_SOURCES": FORM_SOURCES, "MEDIUMS": MEDIUMS, "display_name": display_name, "work_img": work_img,
             "plain_reason": plain_reason, "samples_on": db.samples_on()}
 
 
@@ -179,6 +187,29 @@ def log_activity(text, link="", public=True):
 def work_facts(w) -> dict:
     sources = json.loads(w["sources"] or "{}")
     return {f: {"value": w[COLUMN[f]] or "", "source": sources.get(f, "unknown")} for f in FACT_FIELDS}
+
+
+def form_facts(w) -> dict:
+    """For the owner's own form only: the facts, plus the AI's first guess in each blank."""
+    facts, guesses = work_facts(w), json.loads(w["guesses"] or "{}")
+    for name, g in guesses.items():
+        if name in facts and not facts[name]["value"] and isinstance(g, dict):
+            facts[name] = {"value": g.get("value", ""), "source": "estimate", "why": g.get("why", "")}
+    return facts
+
+
+def edition_from(f) -> str:
+    """Two small boxes, "12" of "50", stored as "12/50"."""
+    n, of = f.get("edition_n", "").strip()[:8], f.get("edition_of", "").strip()[:8]
+    if n or of:
+        return f"{n or '?'}/{of or '?'}"
+    return f.get("edition", "").strip()[:20]
+
+
+def medium_from(f) -> str:
+    """The medium dropdown, or the text box under "Other"."""
+    pick = f.get("medium_pick", "")
+    return pick if pick in MEDIUMS else f.get("medium", "").strip()[:200]
 
 
 def work_dict(w, with_photos=False) -> dict:
@@ -385,7 +416,7 @@ def signup():
             con.execute("INSERT INTO artists (name, user_id) VALUES (?,?)", (name, cur.lastrowid))
         con.commit()
         session.clear()
-        session["csrf"] = secrets.token_urlsafe(32)
+        session["csrf"] = secrets.token_urlsafe(32)   # fresh token after signing in
         session["uid"] = cur.lastrowid
         session.permanent = True
         flash("Welcome to LawHa.")
@@ -498,21 +529,33 @@ def work_new():
             flash(str(e))
             return render_template("work_new.html", form=f), 400
         comments = f.get("comments", "").strip()[:2000]
-        read = extract.read_comments(comments)
         values = {n: "" for n in FACT_FIELDS}
         values.update({"title": f.get("title", "").strip()[:200], "artist": f.get("artist", "").strip()[:200],
                        "year": f.get("year", "").strip()[:20]})
+        raw = (db.UPLOADS / photo).read_bytes() if photo else b""
+        read = extract.read_work(comments, small_data_url(raw) if raw else "",
+                                 known={n: v for n, v in values.items() if v})
         filled = []
         for name, val in read["facts"].items():
             if name in values and not values[name]:
                 values[name] = val
                 filled.append(name)
-        sources = {n: ("memory" if values[n] else "unknown") for n in FACT_FIELDS}
+        guesses = {n: g for n, g in read["guesses"].items() if n in values and not values[n]}
+        sources = {n: ("memory" if values[n] else "estimate" if n in guesses else "unknown") for n in FACT_FIELDS}
+        original = None
+        if raw and read["crop"] and f.get("crop", "1") == "1":   # crop to just the artwork, keep the original
+            try:
+                cropped = secrets.token_hex(16) + ".jpg"
+                (db.UPLOADS / cropped).write_bytes(crop_photo(raw, read["crop"]))
+                photo, original = cropped, photo
+            except Exception:
+                pass
         con = get_db()
         cols = [COLUMN[n] for n in FACT_FIELDS]
-        cur = con.execute(f"INSERT INTO works (owner_id, {', '.join(cols)}, sources, notes, visibility, photo_file, paperwork_file)"
-                          f" VALUES (?{', ?' * len(cols)}, ?, ?, 'private', ?, ?)",
-                          [current_user()["id"]] + [values[n] for n in FACT_FIELDS] + [json.dumps(sources), comments, photo, papers])
+        cur = con.execute(f"INSERT INTO works (owner_id, {', '.join(cols)}, sources, guesses, notes, visibility, photo_file, photo_original, paperwork_file)"
+                          f" VALUES (?{', ?' * len(cols)}, ?, ?, ?, 'private', ?, ?, ?)",
+                          [current_user()["id"]] + [values[n] for n in FACT_FIELDS]
+                          + [json.dumps(sources), json.dumps(guesses), comments, photo, original, papers])
         con.commit()
         want = "public" if f.get("visibility") == "public" else "private"
         return redirect(url_for("work_form", work_id=cur.lastrowid, review=1, want=want, filled=",".join(filled)))
@@ -525,11 +568,20 @@ def work_form(work_id=None):
     w = own_work(work_id) if work_id else None
     if request.method == "POST":
         f = request.form
-        values, sources = {}, {}
+        values, sources, guesses = {}, {}, {}
+        old_guesses = json.loads(w["guesses"] or "{}") if w else {}
+        typed = {n: f.get(n, "").strip()[:200] for n in FACT_FIELDS}
+        typed["medium"], typed["edition"] = medium_from(f), edition_from(f)
         for name in FACT_FIELDS:
             src = f.get(f"src_{name}", "unknown")
-            src = src if src in SOURCES else "unknown"
-            val = "" if src == "unknown" else f.get(name, "").strip()[:200]
+            src = src if src in FORM_SOURCES else "unknown"
+            if src == "estimate":             # still only a guess: kept apart, never shown to others
+                if typed[name]:
+                    why = (old_guesses.get(name) or {}).get("why", "AI first guess")
+                    guesses[name] = {"value": typed[name], "why": why}
+                values[name], sources[name] = "", ("estimate" if typed[name] else "unknown")
+                continue
+            val = "" if src == "unknown" else typed[name]
             values[name], sources[name] = val, (src if val else "unknown")
         try:
             photo = save_upload(request.files["photo"]) if request.files.get("photo") and request.files["photo"].filename else None
@@ -542,13 +594,20 @@ def work_form(work_id=None):
         cols = [COLUMN[n] for n in FACT_FIELDS]
         if w:
             sets = ", ".join(f"{c}=?" for c in cols)
-            con.execute(f"UPDATE works SET {sets}, sources=?, notes=?, visibility=? WHERE id=?",
-                        [values[n] for n in FACT_FIELDS] + [json.dumps(sources), f.get("notes", "").strip()[:2000], vis, w["id"]])
+            con.execute(f"UPDATE works SET {sets}, sources=?, guesses=?, notes=?, visibility=? WHERE id=?",
+                        [values[n] for n in FACT_FIELDS] + [json.dumps(sources), json.dumps(guesses),
+                                                           f.get("notes", "").strip()[:2000], vis, w["id"]])
+            if f.get("use_original") == "1" and w["photo_original"] and not photo:   # undo the crop
+                (db.UPLOADS / w["photo_file"]).unlink(missing_ok=True)
+                con.execute("UPDATE works SET photo_file=photo_original, photo_original=NULL WHERE id=?", (w["id"],))
             for col, new in (("photo_file", photo), ("paperwork_file", papers)):
                 if new:
                     if w[col]:
                         (db.UPLOADS / w[col]).unlink(missing_ok=True)
                     con.execute(f"UPDATE works SET {col}=? WHERE id=?", (new, w["id"]))
+            if photo and w["photo_original"]:     # a new photo replaces the old one and its original
+                (db.UPLOADS / w["photo_original"]).unlink(missing_ok=True)
+                con.execute("UPDATE works SET photo_original=NULL WHERE id=?", (w["id"],))
             wid = w["id"]
         else:
             cur = con.execute(f"INSERT INTO works (owner_id, {', '.join(cols)}, sources, notes, visibility, photo_file, paperwork_file)"
@@ -564,7 +623,7 @@ def work_form(work_id=None):
     review = request.args.get("review") == "1"
     filled = [x for x in request.args.get("filled", "").split(",") if x in FIELD_LABELS]
     want = request.args.get("want") if request.args.get("want") in ("public", "private") else None
-    return render_template("work_form.html", w=w, form={}, facts=work_facts(w) if w else None,
+    return render_template("work_form.html", w=w, form={}, facts=form_facts(w) if w else None,
                            review=review, filled=filled, want=want)
 
 
@@ -575,7 +634,7 @@ def work_delete(work_id):
     con = get_db()
     con.execute("DELETE FROM show_works WHERE work_id=?", (w["id"],))
     con.execute("DELETE FROM works WHERE id=?", (w["id"],))
-    for col in ("photo_file", "paperwork_file"):
+    for col in ("photo_file", "photo_original", "paperwork_file"):
         if w[col]:
             (db.UPLOADS / w[col]).unlink(missing_ok=True)
     con.commit()

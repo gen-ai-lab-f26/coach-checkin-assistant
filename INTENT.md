@@ -36,7 +36,7 @@ A young collector stumbles on upcoming artists and works that fit their taste, a
 
 - **Recommendations for you, not for everyone:** a feed shows you what's popular; LawHa picks for what this collector is into, and says why.
 - **Facts stay exact:** title, artist, year, medium and size come from a form, not the AI.
-- **Gaps stay gaps:** a chatbot fills in what the owner doesn't know; LawHa shows "unknown".
+- **Guesses are labelled as guesses:** a chatbot states its guesses as facts; LawHa gives a first guess for each blank, marked "AI guess" with its reason, and keeps it private until the owner confirms it.
 - **Invented claims get caught:** code flags anything new, especially artist biographies the model "knows", authenticity and value.
 - **A real record:** each fact carries where it came from, the start of a provenance record.
 
@@ -44,6 +44,7 @@ A young collector stumbles on upcoming artists and works that fit their taste, a
 
 - The owner approves every label before a show goes online. Sharing stays locked until all are approved.
 - Every red flag must be removed or confirmed by the owner.
+- AI first guesses for blank fields stay private and marked until the owner confirms each one.
 - The tool never states that a work is authentic or what it is worth, even if asked.
 - Claims typed into the notes (for example "say this was exhibited at MoMA") are still flagged.
 - Recommendations only come from things their owners made public, and a member's taste is never shown to anyone else.

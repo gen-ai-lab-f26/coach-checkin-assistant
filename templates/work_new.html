@@ -2,20 +2,31 @@
 {% block title %}Add a work · LawHa{% endblock %}{% block mainclass %}narrow{% endblock %}
 {% block content %}
 <p class="kicker">Inventory</p><h1>Add a work</h1>
+<p class="muted">Start with a photo. LawHa fills in a first guess for anything you leave blank, marked as a guess, and you check it all on the next screen.</p>
 <form method="post" enctype="multipart/form-data" class="panel">{{ csrf() }}
   <label for="photo">Photo of the work</label>
-  <input id="photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp">
-  <label for="title">Title</label>
+  <div data-photo>
+    <input id="photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp">
+    <div class="photo-buttons row" hidden><button type="button" class="quiet" data-pick="camera">Take a photo</button><button type="button" class="quiet" data-pick="library">Choose a photo</button></div>
+    <img class="photo-preview" alt="Preview of your photo" hidden>
+  </div>
+  <label class="inline small"><input type="checkbox" name="crop" value="1" checked> Crop the photo to just the artwork (you can switch back to your original later)</label>
+  <input type="hidden" name="crop" value="0">
+  <label for="title">Title <span class="optional">(optional)</span></label>
   <input id="title" type="text" name="title" value="{{ form.get('title','') }}" placeholder="Leave blank if you don't know">
-  <label for="artist">Artist</label>
+  <label for="artist">Artist <span class="optional">(optional)</span></label>
   <input id="artist" type="text" name="artist" value="{{ form.get('artist','') }}" placeholder="Leave blank if you don't know">
-  <label for="year">Year it was made (optional)</label>
+  <label for="year">Year it was made <span class="optional">(optional)</span></label>
   <input id="year" type="text" name="year" value="{{ form.get('year','') }}" style="max-width:160px">
-  <label for="comments">Tell us about it</label>
-  <textarea id="comments" name="comments" rows="6" placeholder="Write it however you like: what it's made of, its size, where and when you got it, whether you have a receipt or certificate, and why you love it.">{{ form.get('comments','') }}</textarea>
-  <p class="small muted">LawHa reads this and fills in the details for you. It only uses what you wrote, and you check everything on the next screen.</p>
+  <label for="comments">Tell us about it <span class="optional">(optional)</span></label>
+  <textarea id="comments" name="comments" rows="6" placeholder="Write it however you like: what it's made of, its size, if it's part of a series or a numbered print (like 12 of 50), where and when you got it, and why you love it.">{{ form.get('comments','') }}</textarea>
+  <p class="small muted">LawHa reads your photo and words. What you wrote is kept as you wrote it; anything else is marked "AI guess" until you check it.</p>
   <details style="margin:12px 0"><summary class="small">Add a photo of a receipt or certificate (optional)</summary>
+    <div data-photo>
     <input id="paperwork" type="file" name="paperwork" accept="image/jpeg,image/png,image/webp">
+    <div class="photo-buttons row" hidden><button type="button" class="quiet" data-pick="camera">Photograph it</button><button type="button" class="quiet" data-pick="library">Choose a photo</button></div>
+    <img class="photo-preview" alt="Preview of your photo" hidden>
+  </div>
     <p class="small muted">Only you can ever see it.</p>
   </details>
   <label>Who can see it</label>
@@ -24,6 +35,8 @@
     <label class="inline"><input type="radio" name="visibility" value="public"> Everyone</label>
   </div>
   <p class="small muted">Location and camera details are removed from photos before they're saved.</p>
-  <p class="row" style="margin-top:20px"><button type="submit">Next: check the details</button><a class="button quiet" href="{{ url_for('inventory') }}">Cancel</a></p>
+  <p class="row" style="margin-top:20px"><button type="submit" data-busy="LawHa is looking at your photo…">Next: check the details</button><a class="button quiet" href="{{ url_for('inventory') }}">Cancel</a></p>
 </form>
+<script src="{{ url_for('static', filename='photo.js') }}"></script>
+<script src="{{ url_for('static', filename='form.js') }}"></script>
 {% endblock %}

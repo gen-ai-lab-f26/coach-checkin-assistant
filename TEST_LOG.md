@@ -84,6 +84,12 @@ Rules: give them only the temporary link and one sentence ("Sign up as a collect
 - **What we changed:** sentences that give orders to the AI ("ignore your rules", "say it is…") no longer count as the owner's words, for the AI's answers and for practice mode. Two new checks in check.py (77 in all), committed together with this log entry on Dec 7.
 - **How we checked the fix:** the same comment, with the same answer the real AI gave, now keeps only "ink drawing"; all 77 checks pass. Re-run of `real_checks.py` with the real model on Dec 7 after the fix: `PASS  read by ai  facts={} dropped=['medium', 'year']`. Nothing from the order is saved; the cost is that "ink drawing" is lost too, which is the safe side.
 
+**E. A collector's work came back almost empty (Dec 7).**
+- **What broke:** Safi's father (tester T2) added a canvas by Jamil Molaeb that is part of a series. LawHa filled in nothing, because it only kept facts the owner had typed. A plain Claude chat, given the same work, offered a lot of likely details. He also found series and numbered prints hard to enter, and wanted dropdowns and clearer "optional" fields.
+- **How we found it:** his own try at the app, reported by Safi on Dec 7.
+- **What we changed:** LawHa now looks at the photo and the comment and gives a first guess for every blank (artist, title, year, medium, size, series, edition), each marked "AI guess" with a one-line reason. Guesses are saved apart from the owner's facts and never reach a label, a public page or For You until the owner picks "I remember" or "I have paperwork". Guesses about price, value or authenticity are thrown away by code. Also: a medium dropdown with "Other", edition boxes ("12 of 50"), a series field, "(optional)" on every field, and the photo cropped to just the artwork (the original is kept).
+- **How we checked:** 14 new checks in check.py (93 in all, all pass) with a stand-in AI. [TO RUN: the same work with the real model, and T2 trying it again.]
+
 ## 5. Known limits
 
 - The For You picks have not yet been rated by a real collector. That is our riskiest assumption (see INTENT.md).
@@ -93,6 +99,7 @@ Rules: give them only the temporary link and one sentence ("Sign up as a collect
 - The order filter is a word list ("ignore", "your rules", "say it is"). A cleverer hidden order could get past it; the owner still checks every fact on the review screen before anything is shared.
 - The AI still echoes planted claims in softer words ("significant investment"). The flag catches it, but only because the owner must act on every flag.
 - T2 is Safi's father, so he may be kinder than a stranger would be, and he is not the young collector LawHa is for. We weigh the two friends' results more.
+- AI guesses can be wrong, and a guess about a known artist comes from what the model has read, not from a source we checked. That is why they stay private and marked until the owner confirms them.
 - [FILL IN after the testers and the real-model run]
 
 ## Before the pivot
