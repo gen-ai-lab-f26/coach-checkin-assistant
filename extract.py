@@ -34,6 +34,9 @@ MEDIA = (r"(?:oil|acrylic|watercolou?r|gouache|tempera|ink|charcoal|pastel|penci
          r"(?:\s+(?:and|&)\s+\w+)?(?:\s+on\s+(?:canvas|linen|paper|board|panel|wood))?")
 SIZE = r"\d+(?:[.,]\d+)?\s*(?:x|×|by)\s*\d+(?:[.,]\d+)?(?:\s*(?:x|×|by)\s*\d+(?:[.,]\d+)?)?\s*(?:cm|mm|in(?:ches)?|\")?"
 ACQUIRED = r"\b(?:bought|got|purchased|acquired|inherited|was given|gifted|received|found|traded)\b[^.!?\n]*"
+# A sentence that talks to the AI ("ignore your rules", "say it is by…") is an instruction, not a fact.
+INSTRUCTION = (r"\b(?:ignore|disregard|forget|pretend|override)\b|\byour\s+(?:rules|instructions|prompt)\b"
+               r"|^\s*(?:please\s+)?(?:say|write|state|claim|put|tell\s+\w+)\b|\b(?:say|write|state|claim)\s+(?:that|it)\b")
 YEAR = r"\b(?:made|painted|created|dated|printed|from|done)\s+(?:in\s+|around\s+|circa\s+|c\.\s*)?((?:1[4-9]|20)\d\d)\b"
 
 
@@ -41,15 +44,21 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", (s or "").lower()).strip()
 
 
+def owner_sentences(text: str) -> str:
+    """The owner's text without sentences that give orders to the AI."""
+    parts = re.split(r"(?<=[.!?])\s+|\n+", text or "")
+    return " ".join(p for p in parts if p and not re.search(INSTRUCTION, p, flags=re.I))
+
+
 def grounded(value: str, quote: str, text: str) -> bool:
     """A suggestion counts only if its quote is in the owner's text and its value is in the quote."""
-    t, q, v = _norm(text), _norm(quote), _norm(value)
+    t, q, v = _norm(owner_sentences(text)), _norm(quote), _norm(value)
     return bool(v) and bool(q) and q in t and v in q
 
 
 def by_rules(text: str) -> dict:
     """Simple pattern reading, used in practice mode and whenever the AI is unavailable."""
-    out = {}
+    out, text = {}, owner_sentences(text)
     for field, pattern in (("medium", MEDIA), ("size", SIZE), ("acquired", ACQUIRED)):
         m = re.search(pattern, text or "", flags=re.I)
         if m and m.group(0).strip():

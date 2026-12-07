@@ -40,9 +40,11 @@ Then open http://127.0.0.1:5000. Browse without an account, or click **Join** to
 python check.py
 ```
 
-Runs 75 free checks: the label guardrails, reading the owner's comments, the prompt-injection test, the sharing lock, photo cleaning, sign-in, recommendations, and who can see what. It uses a throwaway database, so it never touches your real one.
+Runs 77 free checks: the label guardrails, reading the owner's comments, the prompt-injection test, the sharing lock, photo cleaning, sign-in, recommendations, and who can see what. It uses a throwaway database, so it never touches your real one.
 
 `python cost_check.py sample_collection.json --tier cheap --runs 10` drafts the same show ten times and reports the cost. This one spends real credit.
+
+`python real_checks.py` runs the fair baseline (a plain AI prompt vs LawHa, same model, same made-up works) and the "meant to break it" checks with the real model. It costs under a cent; results go in TEST_LOG.md.
 
 ## Where things live
 

@@ -5,7 +5,7 @@
 <a class="button" style="color:#fff" href="{{ url_for('work_new') }}">Add a work</a></div>
 <p class="muted">A record of the works you own or made: photos, paperwork, and where each fact comes from. Works are private unless you choose to share them.</p>
 {% if works %}
-<table>
+<table class="stack">
   <tr><th></th><th>Work</th><th>Facts</th><th>Seen by</th><th></th></tr>
   {% for w in works %}
   <tr>

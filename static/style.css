@@ -136,7 +136,20 @@ footer.site { background: var(--stone-100); border-top: 1px solid var(--stone-20
 @media (max-width: 860px) {
   .topbar { height: auto; position: static; }
   .topbar .inner { flex-wrap: wrap; padding: 12px 16px; gap: 10px; }
-  .tabs { order: 3; width: 100%; justify-content: flex-start; gap: 16px; }
+  .actions { margin-left: auto; }
+  /* phones: logo and account on one line, the tabs in one swipeable line below */
+  .tabs { order: 3; flex: 0 0 100%; justify-content: flex-start; gap: 18px; flex-wrap: nowrap; overflow-x: auto;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs a { white-space: nowrap; }
+  details.menu .drop { right: -8px; max-width: calc(100vw - 16px); }
+  input, select, textarea { font-size: 16px; }  /* stops iPhone zooming in when you tap a box */
+  table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: auto !important; }
+  table.stack tr:first-child { display: none; }
+  table.stack tr { display: grid; grid-template-columns: 80px 1fr; gap: 4px 14px; padding: 14px 0; border-bottom: 1px solid var(--stone-200); }
+  table.stack td { border: 0; padding: 0; }
+  table.stack td:first-child { grid-row: span 3; }
+  table.stack td.row { grid-column: 2; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
   .card-show, .two, .item { grid-template-columns: 1fr; }
   .card-show .body { padding: 0 20px 24px; }
