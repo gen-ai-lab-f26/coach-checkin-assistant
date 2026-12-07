@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap');
 /* LawHa: cream paper, charcoal ink, stone greys, serif headings. */
 :root {
   --bg: #f8f5f2; --ink: #44403c; --ink-strong: #1c1917; --muted: #78716c; --line: #e7e5e4;
@@ -316,3 +317,47 @@ footer.site { background: var(--stone-100); border-top: 1px solid var(--stone-20
 .sbar-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .result-list { list-style: none; padding: 0; margin: 0 0 24px; }
 .result-list li { border-bottom: 1px solid var(--line); }
+
+/* ---------- Dec 7 look: "a wall and a label" (style only) ---------- */
+:root { --bg: #f6f3ee; --wall: #ece7df; --ink: #3f3a33; --ink-strong: #1a1814; --muted: #8a837a; --line: #ded8ce;
+  --stone-200: #ded8ce; --stone-900: #1a1814; --accent: #7a2e22;
+  --serif: "EB Garamond", ui-serif, Georgia, Cambria, "Times New Roman", serif; }
+h1, h2, h3, .serif { font-weight: 400; }
+.topbar { background: rgba(246,243,238,.94); }
+.logo { font-weight: 500; font-size: 28px; }
+.tabs { gap: 32px; }
+.tabs a { font: 500 12px var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--ink); }
+.tabs a.on, .tabs a:hover { border-bottom-color: var(--accent); }
+.pill, button, .button { border-radius: 0; font: 500 11px/1.4 var(--sans); letter-spacing: .14em; text-transform: uppercase; padding: 11px 18px; }
+.pill { padding: 10px 16px; }
+.small-btn { padding: 7px 12px; font-size: 10px; }
+.link-like, .link-btn, .zoomable, .namebar-results button, .zoom-close, .tile-tools .mv, .inv-move button { text-transform: none; letter-spacing: 0; }
+.zoom-close { border-radius: 50%; font-size: 26px; }
+.fab { border-radius: 0; text-transform: uppercase; letter-spacing: .14em; font-size: 12px; }
+.count { background: var(--accent); }
+input[type=text], input[type=email], input[type=password], input[type=date], input[type=search], textarea, select { border-color: var(--line); }
+.sbar-input { border-radius: 0; }
+.sbar-results, .namebar-results { border-radius: 0; }
+/* the Feed: works hang on a wall, no white boxes */
+.feed-col { max-width: 720px; }
+.post { background: none; border: 0; border-bottom: 1px solid var(--line); padding: 8px 0 44px; margin: 0 0 44px; }
+.post header strong { font-weight: 500; }
+.post header strong a { text-decoration: none; }
+.avatar { width: 30px; height: 30px; background: none; color: var(--ink-strong); border: 1px solid var(--line); font: 15px var(--serif); text-transform: none; }
+.post-img { margin-top: 6px; }
+.post-img img { width: auto; max-width: 100%; margin: 0 auto 18px; background: none; box-shadow: 0 1px 0 rgba(0,0,0,.06), 0 12px 28px rgba(40,30,20,.12); }
+a.post-img, button.post-img { background: var(--wall); padding: 40px 32px 22px; }
+a.post-img > div { font: 17px var(--serif); text-align: left; }
+.post-img strong.serif { font-weight: 400; font-style: italic; }
+.why { border-top: 0; border-left: 1px solid var(--accent); padding: 0 0 0 12px; margin-top: 14px; font: italic 15px var(--serif); color: var(--ink); }
+.strip-card { background: none; border: 0; padding: 0; }
+.strip-card .frame { background: var(--wall); }
+/* cards and the artwork page: art on the wall tone */
+.card-work .frame, .show-work .frame, .item .frame { background: var(--wall); border: 0; box-shadow: none; }
+.card-work .frame img { filter: drop-shadow(0 6px 12px rgba(40,30,20,.15)); }
+.card-work .cap .t { font-style: italic; }
+.two > .panel:has(.zoomable) { background: var(--wall); border: 0; padding: 48px !important; }
+.two > .panel:has(.zoomable) img { box-shadow: 0 1px 0 rgba(0,0,0,.06), 0 16px 36px rgba(40,30,20,.14); }
+th { color: var(--muted); }
+.kicker { letter-spacing: .16em; }
+@media (max-width: 520px) { a.post-img, button.post-img { padding: 22px 16px 14px; } .two > .panel:has(.zoomable) { padding: 22px !important; } }
