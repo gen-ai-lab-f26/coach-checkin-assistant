@@ -1,8 +1,9 @@
 """Privacy and lockdown helpers for LawHa Collection Show. No API calls here.
 
 - Photos: only real images (JPEG, PNG, WebP) under the size limit are accepted. Each one is
-  re-drawn from its pixels, which drops GPS location, camera and date metadata, and is
-  shrunk to at most 3200 px on the long side, before anything is stored or sent.
+  re-drawn from its pixels, which drops GPS location, camera and date metadata. Photos keep
+  their detail: up to 6000 px on the long side (about 27 megapixels), saved at near-lossless
+  quality. iPhone HEIC photos are read directly when pillow-heif is installed.
 """
 import base64
 import binascii
@@ -10,9 +11,17 @@ import io
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB per photo
-MAX_SIDE = 3200
-ALLOWED_FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp", "MPO": "image/jpeg"}
+try:                                   # iPhone photos (HEIC); optional so the checks run without it
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except ImportError:
+    pass
+
+MAX_IMAGE_BYTES = 30 * 1024 * 1024  # 30 MB per photo (new phones make big files)
+MAX_SIDE = 6000                     # keeps brushstrokes and signatures; bigger would strain the server
+JPEG_BEST = {"quality": 95, "subsampling": 0}   # near-lossless, full colour detail
+ALLOWED_FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp", "MPO": "image/jpeg",
+                   "HEIF": "image/heic"}
 Image.MAX_IMAGE_PIXELS = 60_000_000  # refuse absurdly large images ("decompression bombs")
 
 
@@ -26,7 +35,7 @@ def clean_photo(data_url: str) -> str:
         raise PhotoError("That file isn't a photo. Please use a JPEG, PNG or WebP image.")
     b64 = data_url.split(";base64,", 1)[1]
     if len(b64) * 3 // 4 > MAX_IMAGE_BYTES:
-        raise PhotoError("That photo is larger than 10 MB. Please use a smaller one.")
+        raise PhotoError("That photo is larger than 30 MB. Please use a smaller one.")
     try:
         raw = base64.b64decode(b64, validate=True)
     except (binascii.Error, ValueError):
@@ -34,7 +43,7 @@ def clean_photo(data_url: str) -> str:
     try:
         img = Image.open(io.BytesIO(raw))
         if img.format not in ALLOWED_FORMATS:
-            raise PhotoError("Please use a JPEG, PNG or WebP photo (iPhone HEIC photos: export as JPEG first).")
+            raise PhotoError("Please use a JPEG, PNG, WebP or iPhone (HEIC) photo.")
         img.load()
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError):
         raise PhotoError("That file isn't a photo we can read. Please use a JPEG, PNG or WebP image.")
@@ -45,7 +54,7 @@ def clean_photo(data_url: str) -> str:
     clean = Image.new("RGB", img.size)  # a fresh image: pixels only, no EXIF, GPS, XMP or ICC
     clean.paste(img)
     out = io.BytesIO()
-    clean.save(out, format="JPEG", quality=92, optimize=True)
+    clean.save(out, format="JPEG", optimize=True, **JPEG_BEST)
     return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
 
 
@@ -70,7 +79,7 @@ def crop_photo(raw: bytes, box, pad: float = 0.02) -> bytes:
     area = (max(0, int((l - pad) * w)), max(0, int((t - pad) * h)),
             min(w, int((r + pad) * w)), min(h, int((b + pad) * h)))
     out = io.BytesIO()
-    img.convert("RGB").crop(area).save(out, "JPEG", quality=92)
+    img.convert("RGB").crop(area).save(out, "JPEG", **JPEG_BEST)
     return out.getvalue()
 
 

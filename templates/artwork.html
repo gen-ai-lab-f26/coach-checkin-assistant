@@ -3,8 +3,9 @@
 {% block content %}
 <div class="two">
   <div class="panel" style="padding:28px">
-    {% set src = work_img(w) %}
-    {% if src %}<img src="{{ src }}" alt="{{ w.title }}" onerror="this.outerHTML='<div class=noimg style=height:420px>Image unavailable offline</div>'">{% else %}<div class="noimg" style="height:420px">No photo yet</div>{% endif %}
+    {% set src = work_img(w, size=2400) %}
+    {% if src %}<button type="button" class="zoomable" data-zoom="{{ work_img(w, size=None) }}" aria-label="See {{ w.title or 'this work' }} up close"><img src="{{ src }}" alt="{{ w.title }}" onerror="this.outerHTML='<div class=noimg style=height:420px>Image unavailable offline</div>'"></button>
+    <p class="small muted" style="margin:8px 0 0">Tap the photo to see it up close.</p>{% else %}<div class="noimg" style="height:420px">No photo yet</div>{% endif %}
   </div>
   <div>
     <p class="kicker">{% if w.is_sample %}Sample work{% else %}{{ 'Shared by ' + display_name(owner) if owner else 'Artwork' }}{% endif %}</p>
@@ -38,9 +39,10 @@
     <header><span class="avatar">{{ p.author[0] }}</span><div><strong>{{ p.author }}</strong><div class="small muted">{{ ROLES.get(p.role, '') }} · {{ p.created[:10] }}</div></div></header>
     {% if p.kind %}<span class="badge">{{ POST_KINDS.get(p.kind, '') }}</span>{% endif %}
     {% if p.body %}<p class="body">{{ p.body }}</p>{% endif %}
-    {% if p.img %}<div class="post-img"><img src="{{ p.img }}" alt="" loading="lazy"></div>{% endif %}
+    {% if p.img %}<button type="button" class="post-img zoomable" data-zoom="{{ p.full }}" aria-label="See this photo up close"><img src="{{ p.img }}" alt="" loading="lazy"></button>{% endif %}
     {% if me and me.id == p.user_id %}<form method="post" action="{{ url_for('feed_post_delete', post_id=p.id) }}" onsubmit="return confirm('Delete this post?')">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('artwork', work_id=w.id) }}#posts"><button class="link-like small">Delete</button></form>{% endif %}
   </article>
   {% else %}<p class="muted">No posts about this work yet.</p>{% endfor %}
 </section>
+<script src="{{ url_for('static', filename='zoom.js') }}"></script>
 {% endblock %}

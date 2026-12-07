@@ -5,7 +5,7 @@
 <p class="muted">Move works up or down with the arrows, then save. Your Inventory then shows them in this order.</p>
 <form method="post" id="order">{{ csrf() }}
   <ul class="inv-list ordering" id="board">
-    {% for w in works %}{% set src = work_img(w) %}
+    {% for w in works %}{% set src = work_img(w, size=800) %}
     <li data-id="{{ w.id }}"><input type="hidden" name="order" value="{{ w.id }}">
       <span class="inv-thumb">{% if src %}<img src="{{ src }}" alt="" loading="lazy">{% endif %}</span>
       <span class="inv-text"><strong class="serif">{{ w.title or 'Untitled' }}</strong><span class="small">{{ w.artist_name or 'Artist unknown' }}{% if w.year %}, {{ w.year }}{% endif %}</span></span>

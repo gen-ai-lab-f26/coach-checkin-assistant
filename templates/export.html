@@ -7,7 +7,7 @@
   <div class="section-head" style="margin:8px 0"><p class="kicker" style="margin:0">1. Pick works</p>
     <span class="small"><a href="#" data-all="1">All</a> · <a href="#" data-all="0">None</a></span></div>
   <div class="pick-grid">
-    {% for w in works %}{% set src = work_img(w) %}
+    {% for w in works %}{% set src = work_img(w, size=800) %}
     <label class="pick"><input type="checkbox" name="work" value="{{ w.id }}">
       <span class="frame">{% if src %}<img src="{{ src }}" alt="" loading="lazy">{% else %}<span class="noimg small">No photo</span>{% endif %}</span>
       <span class="small">{{ w.title or 'Untitled' }}</span></label>

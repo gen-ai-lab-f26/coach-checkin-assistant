@@ -114,9 +114,24 @@ expect("test photo really has GPS before cleaning", 0x8825 in Image.open(buf).ge
 cleaned = Image.open(io.BytesIO(base64.b64decode(clean_photo(original).split(",", 1)[1])))
 expect("cleaned photo has no GPS or camera data", len(cleaned.getexif()), 0)
 expect("a 3000 px photo keeps its full size (photos stay sharp)", max(cleaned.size), 3000)
-huge = io.BytesIO(); Image.new("RGB", (5000, 2500), (90, 60, 30)).save(huge, "JPEG")
-expect("a very large photo is shrunk to 3200 px",
-       max(Image.open(io.BytesIO(base64.b64decode(clean_photo("data:image/jpeg;base64," + base64.b64encode(huge.getvalue()).decode()).split(",", 1)[1]))).size), 3200)
+def cleaned_side(w, h):
+    big = io.BytesIO(); Image.new("RGB", (w, h), (90, 60, 30)).save(big, "JPEG")
+    return max(Image.open(io.BytesIO(base64.b64decode(clean_photo("data:image/jpeg;base64," + base64.b64encode(big.getvalue()).decode()).split(",", 1)[1]))).size)
+expect("a 5000 px phone photo keeps its full size", cleaned_side(5000, 2500), 5000)
+expect("a very large photo (48 megapixels) is brought down to 6000 px", cleaned_side(8000, 6000), 6000)
+fine = Image.new("RGB", (400, 400), (255, 255, 255))
+for i in range(0, 400, 2):
+    fine.paste((200, 30, 30), (i, 0, i + 1, 400))          # one-pixel red lines, like fine brushwork
+fb = io.BytesIO(); fine.save(fb, "PNG")
+kept = Image.open(io.BytesIO(base64.b64decode(clean_photo("data:image/png;base64," + base64.b64encode(fb.getvalue()).decode()).split(",", 1)[1]))).convert("RGB")
+try:
+    import pillow_heif  # noqa: F401
+    hb = io.BytesIO(); Image.new("RGB", (64, 48), (20, 40, 60)).save(hb, "HEIF")
+    expect("iPhone (HEIC) photos are accepted and turned into clean JPEGs",
+           clean_photo("data:image/heic;base64," + base64.b64encode(hb.getvalue()).decode()).startswith("data:image/jpeg"))
+except ImportError:
+    print("SKIP  iPhone (HEIC) check: pillow-heif isn't installed here")
+expect("fine detail and colour survive saving (near-lossless)", abs(kept.getpixel((0, 200))[1] - 30) < 25 and kept.getpixel((1, 200))[1] > 200)
 
 
 def refused(data_url):
@@ -128,7 +143,7 @@ def refused(data_url):
 
 
 expect("a non-image file is refused", refused("data:image/png;base64," + base64.b64encode(b"<script>").decode()))
-expect("a photo over 10 MB is refused", refused("data:image/jpeg;base64," + "A" * (14 * 1024 * 1024)))
+expect("a photo over 30 MB is refused", refused("data:image/jpeg;base64," + "A" * (42 * 1024 * 1024)))
 
 
 
@@ -590,6 +605,13 @@ own_page = host.get(f"/inventory/{pub}/edit").get_data(as_text=True)
 expect("the owner sees 'About this work' on the work's page", "About this work" in own_page and "Baissour" in own_page)
 expect("nobody else sees it", "Baissour" not in anon.get(f"/artworks/{pub}").get_data(as_text=True)
        and post(gallery, f"/inventory/{pub}/about").status_code == 404)
+full = anon.get(f"/media/work/{pub}/photo")
+small = anon.get(f"/media/work/{pub}/photo?w=800")
+expect("grids get a lighter copy; the full photo stays for zooming", (full.status_code, small.status_code,
+       max(Image.open(io.BytesIO(small.data)).size) <= 800, len(small.data) < len(full.data) or max(Image.open(io.BytesIO(full.data)).size) <= 800), (200, 200, True, True))
+expect("odd sizes are ignored (the full photo is sent)", anon.get(f"/media/work/{pub}/photo?w=123").data, full.data)
+apg = anon.get(f"/artworks/{pub}").get_data(as_text=True)
+expect("a work's page has 'see it up close' with the full photo", 'data-zoom="/media/work/' in apg and "zoom.js" in apg)
 coll = host.get("/collection").get_data(as_text=True)
 inv = host.get("/inventory").get_data(as_text=True)
 expect("My collection shows shared works as tiles with Arrange; Inventory lists every work with Export",

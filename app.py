@@ -60,7 +60,7 @@ server.config.update(
     SESSION_COOKIE_SAMESITE="Lax",       # Strict signed people out when they opened a LawHa link from a text or Instagram
     SESSION_COOKIE_SECURE=os.environ.get("LAWHA_HTTPS") == "1",   # hosted: the sign-in cookie only travels over https
     PERMANENT_SESSION_LIFETIME=datetime.timedelta(hours=8),
-    MAX_CONTENT_LENGTH=25 * 1024 * 1024,   # a work photo plus a paperwork photo
+    MAX_CONTENT_LENGTH=70 * 1024 * 1024,   # a full-size work photo plus a paperwork photo
 )
 DB_FILE = os.environ.get("LAWHA_DB")      # checks use a throwaway database
 
@@ -239,12 +239,30 @@ def work_dict(w, with_photos=False) -> dict:
     return d
 
 
-def work_img(w, token=""):
+DISPLAY_SIDES = (800, 1600, 2400)      # lighter copies for grids and pages; the full photo is for zooming
+
+
+def work_img(w, token="", size=1600):
+    """The work's photo at a display size (size=None for the full photo, for zooming in)."""
     if w["image_url"]:
         return w["image_url"]
     if w["photo_file"]:
-        return url_for("media", work_id=w["id"], kind="photo", t=token or None)
+        return url_for("media", work_id=w["id"], kind="photo", t=token or None, w=size)
     return ""
+
+
+def display_copy(name: str, side: int):
+    """A smaller copy of a stored photo, made once and kept next to it."""
+    from PIL import Image
+    small = db.UPLOADS / f"{Path(name).stem}.w{side}.jpg"
+    if not small.exists():
+        with Image.open(db.UPLOADS / name) as img:
+            if max(img.size) <= side:
+                return db.UPLOADS / name
+            img = img.convert("RGB")
+            img.thumbnail((side, side), Image.LANCZOS)
+            img.save(small, "JPEG", quality=90, optimize=True, progressive=True)
+    return small
 
 
 PHOTO_STYLES = {"frame": "With frame", "noframe": "Without frame"}
@@ -253,7 +271,7 @@ PHOTO_STYLES = {"frame": "With frame", "noframe": "Without frame"}
 BOX_SHAPES = {"fit": "The artwork's shape", "square": "Square", "tall": "Tall (4:5)", "wide": "Wide (3:2)"}
 FIXED_SHAPES = {"square": 1.0, "tall": 0.8, "wide": 1.5}
 BOX_BACKGROUND = (244, 241, 236)          # soft paper colour around a work zoomed out to fit
-SHOWN_SIDE = 3200
+SHOWN_SIDE = 6000
 
 
 def styled_photo(original: str, style: str, hint=None):
@@ -330,7 +348,7 @@ def framed(name: str, view: dict, size_text: str = "") -> str:
     box.paste(img, (round(-left), round(-top)))
     box.thumbnail((SHOWN_SIDE, SHOWN_SIDE))
     out = secrets.token_hex(16) + ".jpg"
-    box.save(db.UPLOADS / out, "JPEG", quality=92)
+    box.save(db.UPLOADS / out, "JPEG", quality=95, subsampling=0)
     return out
 
 
@@ -404,7 +422,9 @@ def media(work_id, kind):
         resp = send_file(io.BytesIO(made or raw), mimetype="image/jpeg")
         resp.headers["Cache-Control"] = "no-store"
         return resp
-    resp = send_file(db.UPLOADS / f, mimetype="image/jpeg")
+    side = request.args.get("w", type=int)
+    path = display_copy(f, side) if side in DISPLAY_SIDES else db.UPLOADS / f
+    resp = send_file(path, mimetype="image/jpeg")
     resp.headers["Cache-Control"] = "no-store" if w["visibility"] != "public" else "private, max-age=300"
     return resp
 
@@ -1151,6 +1171,8 @@ def work_delete(work_id):
     for col in ("photo_file", "photo_scan", "photo_original", "paperwork_file"):
         if w[col]:
             (db.UPLOADS / w[col]).unlink(missing_ok=True)
+            for copy in db.UPLOADS.glob(Path(w[col]).stem + ".w*.jpg"):
+                copy.unlink(missing_ok=True)
     con.commit()
     flash("Deleted, including its photos.")
     return redirect(url_for("inventory"))
@@ -1446,12 +1468,12 @@ def feed_entries(u):
         work = None
         if p["wid"] and p["wvis"] == "public":          # a work that's been made private again drops out
             work = {"id": p["wid"], "title": p["wtitle"] or "Untitled", "artist": p["wartist"],
-                    "img": p["wimage"] or (url_for("media", work_id=p["wid"], kind="photo") if p["wphoto"] else "")}
+                    "img": p["wimage"] or (url_for("media", work_id=p["wid"], kind="photo", w=1600) if p["wphoto"] else "")}
         if p["wid"] and not work:
             continue                            # a post about a work that's private again
         out.append({"kind": "post", "id": p["id"], "when": p["created"], "author": who(p), "author_id": p["user_id"],
                     "role": p["role"], "anonymous": p["anonymous"], "body": p["body"], "work": work,
-                    "img": url_for("post_media", post_id=p["id"]) if p["photo_file"] else "",
+                    "img": url_for("post_media", post_id=p["id"], w=1600) if p["photo_file"] else "",
                     "label": POST_KINDS.get(p["kind"] or "", "") if p["kind"] else "",
                     "mine": bool(u and u["id"] == p["user_id"]), "text": p["body"] + " " + (p["wtitle"] or "")})
     posted = {e["work"]["id"] for e in out if e["work"]}       # a work already in a post isn't shown twice
@@ -1551,14 +1573,17 @@ def post_media(post_id):
     p = get_db().execute("SELECT * FROM posts WHERE id=?", (post_id,)).fetchone()
     if not p or not p["photo_file"] or not can_see_post(p):
         abort(404)
-    resp = send_file(db.UPLOADS / p["photo_file"], mimetype="image/jpeg")
+    side = request.args.get("w", type=int)
+    path = display_copy(p["photo_file"], side) if side in DISPLAY_SIDES else db.UPLOADS / p["photo_file"]
+    resp = send_file(path, mimetype="image/jpeg")
     resp.headers["Cache-Control"] = "private, max-age=3600"
     return resp
 
 
 def work_posts(work_id):
     con = get_db()
-    return [dict(p, author=who(p), img=url_for("post_media", post_id=p["id"]) if p["photo_file"] else "")
+    return [dict(p, author=who(p), img=url_for("post_media", post_id=p["id"], w=1600) if p["photo_file"] else "",
+                 full=url_for("post_media", post_id=p["id"]) if p["photo_file"] else "")
             for p in con.execute("SELECT p.*, u.name, u.anonymous, u.role FROM posts p JOIN users u ON u.id=p.user_id "
                                  "WHERE p.work_id=? ORDER BY p.id DESC", (work_id,)).fetchall()]
 

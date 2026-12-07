@@ -15,7 +15,7 @@
     <label class="inline"><input type="radio" name="fit" value="fill" {{ 'checked' if look.fit == 'fill' }}> Fill the tile (like Instagram)</label>
   </div>
   <div class="tiles arranging{{ ' fill' if look.fit == 'fill' }}{{ ' dark' if look.dark }}" style="--tile-bg:{{ look.bg }}" id="board">
-    {% for w in works %}{% set src = work_img(w) %}
+    {% for w in works %}{% set src = work_img(w, size=800) %}
     <div class="tile t-{{ w.tile or 'small' }}" data-id="{{ w.id }}">
       <input type="hidden" name="order" value="{{ w.id }}">
       {% if src %}<img src="{{ src }}" alt="{{ w.title or 'Untitled' }}">{% else %}<span class="noimg small">{{ w.title or 'Untitled' }}</span>{% endif %}
