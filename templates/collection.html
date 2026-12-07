@@ -1,9 +1,20 @@
-{% extends "base.html" %}{% from "_macros.html" import tiles with context %}
+{% extends "base.html" %}{% from "_macros.html" import csrf, tiles with context %}
 {% block title %}My collection · LawHa{% endblock %}
 {% block content %}
 <div class="section-head" style="margin-top:0"><div><p class="kicker">What others see</p><h1 style="margin:0">My collection</h1></div>
 <a class="button" style="color:#fff" href="{{ url_for('work_new') }}">Add a work</a></div>
 <p class="muted">The works you share with everyone, laid out your way. {% if me.anonymous %}Your name is private, so you have no public page yet.{% else %}This is how they look on <a href="{{ url_for('member', member_id=me.id) }}">your page</a>.{% endif %}</p>
+<form class="panel composer" id="post" method="post" action="{{ url_for('feed_post') }}" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('collection') }}">
+  <label for="body" class="visually-hidden">Write a post</label>
+  <textarea id="body" name="body" rows="3" maxlength="{{ POST_MAX }}" placeholder="Share a thought about art: a show you saw, an artist you love, a work you live with…"></textarea>
+  <div class="row" style="justify-content:space-between">
+    {% if works %}<select name="work_id" aria-label="Add one of your shared works (optional)" style="width:auto;margin:0"><option value="">No work</option>{% for w in works %}<option value="{{ w.id }}">{{ w.title or 'Untitled' }}</option>{% endfor %}</select>
+    {% else %}<span class="small muted">Share a work with everyone to add it to a post.</span>{% endif %}
+    <label class="button quiet small-btn photo-pick">Photo<input type="file" name="photo" accept="image/*" hidden></label>
+    <button type="submit">Post</button>
+  </div>
+  <p class="small muted" style="margin:8px 0 0">Posts show on the Feed for everyone{% if me.anonymous %}; yours show as "A private member"{% endif %}. Please don't post prices or private details.</p>
+</form>
 {% if works %}
 <div class="row tools"><a class="button quiet small-btn" href="{{ url_for('arrange') }}">Arrange</a></div>
 {{ tiles(works, look, owner=True) }}

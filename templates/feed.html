@@ -5,17 +5,7 @@
 <p class="kicker">Feed</p><h1 style="margin-top:0">What's new in art</h1>
 
 {% if me %}
-<form class="panel composer" method="post" action="{{ url_for('feed_post') }}" enctype="multipart/form-data">{{ csrf() }}
-  <label for="body" class="visually-hidden">Write a post</label>
-  <textarea id="body" name="body" rows="3" maxlength="{{ POST_MAX }}" placeholder="Share a thought about art: a show you saw, an artist you love, a work you live with…"></textarea>
-  <div class="row" style="justify-content:space-between">
-    {% if my_public %}<select name="work_id" aria-label="Add one of your shared works (optional)" style="width:auto;margin:0"><option value="">No work</option>{% for w in my_public %}<option value="{{ w.id }}">{{ w.title or 'Untitled' }}</option>{% endfor %}</select>
-    {% else %}<span class="small muted">To add a work, share it with everyone from your <a href="{{ url_for('inventory') }}">Inventory</a>.</span>{% endif %}
-    <label class="button quiet small-btn photo-pick">Photo<input type="file" name="photo" accept="image/*" hidden></label>
-    <button type="submit">Post</button>
-  </div>
-  <p class="small muted" style="margin:8px 0 0">Everyone can see posts{% if me.anonymous %}; yours show as "A private member"{% endif %}. Please don't post prices or private details.</p>
-</form>
+<p class="small muted" style="margin-top:0">Want to share something? <a href="{{ url_for('collection') }}#post">Post from your Collection</a>.</p>
 
 <section class="picks">
   <div class="section-head" style="margin-bottom:12px"><div><p class="kicker">Picked for you</p></div>

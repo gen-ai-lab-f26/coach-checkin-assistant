@@ -538,6 +538,10 @@ rows = con.execute("SELECT id, body, work_id FROM posts ORDER BY id").fetchall()
 expect("a member can post, with one of their own shared works", (rows[0]["body"][:10], rows[0]["work_id"]), ("Saw a quie", pub))
 expect("a private work can't be attached to a post", rows[1]["work_id"], None)
 expect("posts show on the Feed for everyone", "quiet show of blue paintings" in anon.get("/feed").get_data(as_text=True))
+expect("the post box lives in Collection, not on the Feed; posting from there comes back to Collection",
+       ('class="panel composer"' in host.get("/collection").get_data(as_text=True), 'class="panel composer"' in host.get("/feed").get_data(as_text=True),
+        post(host, "/feed/post", {"body": "Posted from my Collection.", "next": "/collection"}).headers.get("Location", "").endswith("/collection"),
+        "Posted from my Collection." in anon.get("/feed").get_data(as_text=True)), (True, False, True, True))
 expect("posting needs an account", anon.post("/feed/post", data={"body": "hi", "csrf": anon.csrf}).status_code, 302)
 pid = rows[0]["id"]
 expect("only the author can delete a post", post(gallery, f"/feed/post/{pid}/delete").status_code, 404)

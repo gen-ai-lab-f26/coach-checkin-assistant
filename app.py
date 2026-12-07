@@ -741,7 +741,7 @@ def collection():
     u, con = current_user(), get_db()
     works = arranged(con.execute("SELECT * FROM works WHERE owner_id=? AND visibility='public'", (u["id"],)).fetchall())
     private = con.execute("SELECT COUNT(*) FROM works WHERE owner_id=? AND visibility<>'public'", (u["id"],)).fetchone()[0]
-    return render_template("collection.html", works=works, look=collection_look(u), private=private)
+    return render_template("collection.html", works=works, look=collection_look(u), private=private, POST_MAX=POST_MAX)
 
 
 INV_SORTS = {"mine": "My order", "title": "Title", "artist": "Artist", "year": "Year", "newest": "Newest first"}
@@ -1553,7 +1553,7 @@ def feed_post():
     get_db().execute("INSERT INTO posts (user_id, body, work_id, kind, photo_file) VALUES (?,?,?,?,?)",
                      (u["id"], body, work_id, kind if work_id else "", photo_file))
     get_db().commit()
-    flash("Posted." + (" Your name is private, so it shows as \"A private member\"." if u["anonymous"] else ""))
+    flash("Posted. It's on the Feed." + (" Your name is private, so it shows as \"A private member\"." if u["anonymous"] else ""))
     return redirect(back_to(url_for("feed")))
 
 
