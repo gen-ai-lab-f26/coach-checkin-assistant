@@ -8,7 +8,7 @@ Keep it to one page. Write it first, then update it when testing changes your mi
 
 ## 1. Who is it for?
 
-- **The person:** [INITIALS], a 22-year-old collector in Los Angeles and a friend of Safi's. His parents collect and he has carried it on, buying his own works; he has worked at a major auction house. We can reach him directly. [CHECK WITH HIM: how he finds new artists today.]
+- **The person:** Safi's friend, a 22-year-old collector in Los Angeles. His parents collect and he has carried it on, buying his own works; he has worked at a major auction house. We can reach him directly. [CHECK WITH HIM: how he finds new artists today.]
 - **People like him:** young collectors who have started buying (a few works at home, no advisor) and want to discover upcoming artists.
 - **The other side:** upcoming artists who want to build a real following of people who will collect their work, not just likes.
 - **How we'll reach them to test:** two friends who collect or want to, first; one upcoming artist we know; family only as a backup. We measure what they do (time, errors, where they get stuck), not just their opinion (see `TEST_LOG.md`).
