@@ -51,7 +51,7 @@ Never commit the key. It lives only in Railway's Variables and your own `.env`.
 python check.py
 ```
 
-Runs 94 free checks: the label guardrails, reading the owner's comments, the prompt-injection test, the sharing lock, photo cleaning, sign-in, recommendations, and who can see what. It uses a throwaway database, so it never touches your real one.
+Runs 106 free checks: the label guardrails, reading the owner's comments, the prompt-injection test, the sharing lock, photo cleaning, sign-in, recommendations, and who can see what. It uses a throwaway database, so it never touches your real one.
 
 `python cost_check.py sample_collection.json --tier cheap --runs 10` drafts the same show ten times and reports the cost. This one spends real credit.
 

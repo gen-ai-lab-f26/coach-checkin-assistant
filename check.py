@@ -171,6 +171,46 @@ reworded = extract.read_work("Number 12 of 50 in pencil. Got it from my uncle.",
              "acquired": {"value": "Gift from uncle", "quote": "Got it from my uncle"}}}})
 expect("when the AI rewords the owner, the owner's own words are kept (edition 12/50, 'Got it from my uncle')",
        reworded["facts"], {"edition": "12/50", "acquired": "Got it from my uncle"})
+# Looking the work up online: only public facts are searched, and every guess needs a real page.
+sent = []
+def web(m, t, extra=None):
+    sent.append((m[0]["content"], extra))
+    return {"data": {"year": {"value": "around 2005", "why": "artist's Garden works date from 2003-2008",
+                              "source_url": "https://example.org/artist/garden"},
+                     "medium": {"value": "Acrylic on canvas", "why": "listed on the page", "source_url": "https://made-up.example/x"},
+                     "series": {"value": "Garden", "why": "sold at auction for $9,000", "source_url": "https://example.org/artist/garden"}},
+            "sources": [{"url": "https://example.org/artist/garden", "title": "Garden series"}]}
+online = extract.look_up({"artist": "Test Guess Artist", "title": "Blue"}, ["year", "medium", "series"], ask=web)
+expect("an online guess links to the page it came from", online.get("year", {}).get("source"),
+       {"url": "https://example.org/artist/garden", "title": "Garden series"})
+expect("a guess pointing to a page the search didn't return is dropped", "medium" in online, False)
+expect("an online guess that mentions a price is dropped", "series" in online, False)
+expect("only the artist and title are searched, never the comment", "uncle" not in sent[0][0] and sent[0][1]["plugins"][0]["id"] == "web")
+expect("auction and marketplace pages are never used as a source",
+       (extract.sale_page("https://www.christies.com/en/lot/lot-5486823"), extract.sale_page("https://www.moma.org/collection/works/64279")),
+       (True, False))
+auction = extract.look_up({"artist": "X"}, ["size"], ask=lambda m, t, extra=None: {"data": {"size": {
+    "value": "100 x 80 cm", "why": "lot listing", "source_url": "https://www.christies.com/en/lot/lot-1"}},
+    "sources": [{"url": "https://www.christies.com/en/lot/lot-1", "title": "Lot 1"}]})
+expect("a guess backed only by an auction page is dropped", auction, {})
+expect("auction sites are also left out of the search itself", "christies.com" in sent[0][1]["plugins"][0]["exclude_domains"])
+# Found in the second stress test: with no artist typed, a guessed title started a search and the
+# AI "identified" a plain blue square as a famous print.
+nolook = []
+extract.read_work("", "data:image/jpeg;base64,AAAA", ask=lambda m, t, extra=None: {"data": {
+    "guesses": {"title": {"value": "Untitled (Blue)", "why": "plain blue"}, "artist": {"value": "Famous Name", "why": "x"}}}},
+    search=lambda m, t, extra=None: nolook.append(1) or {"data": {}, "sources": []})
+expect("no online lookup unless the owner typed the artist (never from the AI's own guesses)", nolook, [])
+expect("the online lookup never fills in the artist",
+       "artist" in extract.look_up({"artist": "X"}, ["artist", "year"], ask=lambda m, t, extra=None: {"data": {
+           "artist": {"value": "Y", "why": "z", "source_url": "https://example.org/a"}}, "sources": [{"url": "https://example.org/a"}]}), False)
+expect("no online lookup in practice mode", extract.look_up({"artist": "X"}, ["year"]), {})
+# Found in the stress test: comments in French or Arabic lost their medium; sizes were made up from photos.
+fr = extract.read_work("Huile sur toile, 40 x 50 cm.", "data:image/jpeg;base64,AAAA", ask=lambda m, t, extra=None: {"data": {
+    "said": {"medium": {"value": "Oil on canvas", "quote": "Huile sur toile"}},
+    "guesses": {"size": {"value": "24 x 24 inches", "why": "looks square"}}}})
+expect("a comment in another language keeps the owner's words ('Huile sur toile')", fr["facts"].get("medium"), "Huile sur toile")
+expect("size is never guessed from a photo alone (no scale)", "size" in fr["guesses"], False)
 expect("a crop that would keep almost the whole photo is skipped", extract._crop_box([0, 0, 1, 0.99]), None)
 
 print("\n— The app: browsing, accounts, privacy, shows, collaboration —")

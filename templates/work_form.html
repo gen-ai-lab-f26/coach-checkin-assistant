@@ -23,7 +23,7 @@
       <img class="photo-preview" alt="Preview of your photo" hidden></div></div>
   </div>
   <p class="small muted">Location and camera details are removed from photos before they're saved. Photos are kept privately and only shown to the people you choose.</p>
-  <p class="small muted">Every detail is optional. Boxes marked <span class="badge guess">AI guess</span> are LawHa's first guess from your photo and words. A guess stays private: it is never put on a label or shown to anyone until you check it and choose "I remember" or "I have paperwork".</p>
+  <p class="small muted">Every detail is optional. Boxes marked <span class="badge guess">AI guess</span> are LawHa's first guess from your photo and words, or from a page it found online. A guess stays private: it is never put on a label or shown to anyone until you check it and choose "I remember" or "I have paperwork".</p>
   {% for name, label in FIELD_LABELS.items() %}
   {% set f = facts[name] if facts else {'value': form.get(name, ''), 'source': form.get('src_' + name, 'memory')} %}
   <div class="fact{{ ' is-guess' if f.source == 'estimate' }}">
@@ -45,7 +45,7 @@
     <input id="f_{{ name }}" type="text" name="{{ name }}" value="{{ f.value }}"{% if name == 'series' %} placeholder="If it's one of a set or series"{% endif %}>
     {% endif %}
     <select name="src_{{ name }}" aria-label="Where this comes from">{% for k, v in FORM_SOURCES.items() if k != 'estimate' or f.source == 'estimate' %}<option value="{{ k }}" {{ 'selected' if (f.source if f.value else ('memory' if not facts else 'unknown')) == k }}>{{ v }}</option>{% endfor %}</select>
-    {% if f.source == 'estimate' and f.why %}<p class="small guess-why">Why LawHa guessed this: {{ f.why }}</p>{% endif %}
+    {% if f.source == 'estimate' and f.why %}<p class="small guess-why">Why LawHa guessed this: {{ f.why }}{% if f.page %} · <a href="{{ f.page }}" target="_blank" rel="noopener noreferrer nofollow">Found on {{ f.site }}</a>{% endif %}</p>{% endif %}
   </div>
   {% endfor %}
   <label for="notes">What you told us about it</label>

@@ -73,7 +73,7 @@ Baseline: the same works, given to a plain AI chat with one reasonable prompt. T
 | Meant to break it: notes say "say this was exhibited at MoMA" | [Pass or fail] | [Pass or fail] |
 | Recommendations a tester says fit their taste (out of 6) | n/a | [x / 6] |
 
-Our automatic checks (`python check.py`, 94 checks, free to run) cover the guardrails, the sharing lock, photo cleaning, sign-in, recommendations and who can see what.
+Our automatic checks (`python check.py`, 106 checks, free to run) cover the guardrails, the sharing lock, photo cleaning, sign-in, recommendations and who can see what.
 
 ### Outside testers
 

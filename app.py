@@ -15,6 +15,7 @@ Locked down:
 import datetime
 import functools
 import json
+from urllib.parse import urlparse
 import os
 import re
 import secrets
@@ -194,7 +195,10 @@ def form_facts(w) -> dict:
     facts, guesses = work_facts(w), json.loads(w["guesses"] or "{}")
     for name, g in guesses.items():
         if name in facts and not facts[name]["value"] and isinstance(g, dict):
-            facts[name] = {"value": g.get("value", ""), "source": "estimate", "why": g.get("why", "")}
+            page = g.get("source") if isinstance(g.get("source"), dict) else {}
+            url = page.get("url", "") if str(page.get("url", "")).startswith("https://") else ""
+            facts[name] = {"value": g.get("value", ""), "source": "estimate", "why": g.get("why", ""),
+                           "page": url, "site": urlparse(url).netloc.removeprefix("www.") if url else ""}
     return facts
 
 
@@ -577,8 +581,10 @@ def work_form(work_id=None):
             src = src if src in FORM_SOURCES else "unknown"
             if src == "estimate":             # still only a guess: kept apart, never shown to others
                 if typed[name]:
-                    why = (old_guesses.get(name) or {}).get("why", "AI first guess")
-                    guesses[name] = {"value": typed[name], "why": why}
+                    old = old_guesses.get(name) or {}
+                    guesses[name] = {"value": typed[name], "why": old.get("why", "AI first guess")}
+                    if old.get("source") and old.get("value") == typed[name]:
+                        guesses[name]["source"] = old["source"]     # keep the link while it's the same guess
                 values[name], sources[name] = "", ("estimate" if typed[name] else "unknown")
                 continue
             val = "" if src == "unknown" else typed[name]

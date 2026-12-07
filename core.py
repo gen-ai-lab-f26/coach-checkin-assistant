@@ -106,9 +106,10 @@ def call_model(show: dict, tier: str = "cheap") -> dict:
     return post_json(build_messages(show), tier)
 
 
-def post_json(messages: list, tier: str = "cheap", temperature: float = 0.3) -> dict:
+def post_json(messages: list, tier: str = "cheap", temperature: float = 0.3, extra: dict = None) -> dict:
     """Sends messages to OpenRouter (private providers only) and parses the JSON answer.
-    Returns {"data", "model", "cost", "tokens", "seconds"}."""
+    Returns {"data", "model", "cost", "tokens", "seconds", "sources"}; sources are the web pages
+    OpenRouter's web search returned (only when `extra` turns web search on)."""
     key = os.environ.get("OPENROUTER_API_KEY", "")
     if not key or "replace-with" in key:
         raise RuntimeError("No OPENROUTER_API_KEY in .env (or set MOCK=1 to try the UI).")
@@ -121,6 +122,7 @@ def post_json(messages: list, tier: str = "cheap", temperature: float = 0.3) -> 
         "usage": {"include": True},  # asks OpenRouter to return the $ cost
         # Privacy: only route to AI providers that don't store prompts or train on them.
         "provider": PROVIDER_PRIVACY,
+        **(extra or {}),
     }
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     t0 = time.time()
@@ -136,14 +138,19 @@ def post_json(messages: list, tier: str = "cheap", temperature: float = 0.3) -> 
     body = r.json()
     if not body.get("choices"):
         raise RuntimeError(f"OpenRouter returned no answer: {str(body)[:300]}")
-    text = body["choices"][0]["message"]["content"] or ""
+    message = body["choices"][0]["message"]
+    text = message.get("content") or ""
     usage = body.get("usage") or {}
+    sources = [{"url": a["url_citation"].get("url", ""), "title": a["url_citation"].get("title", "")}
+               for a in message.get("annotations") or []
+               if isinstance(a, dict) and a.get("type") == "url_citation" and isinstance(a.get("url_citation"), dict)]
     return {
         "data": parse_json(text),
         "model": body.get("model", model),
         "cost": usage.get("cost"),
         "tokens": usage.get("total_tokens"),
         "seconds": round(time.time() - t0, 1),
+        "sources": sources,
     }
 
 
