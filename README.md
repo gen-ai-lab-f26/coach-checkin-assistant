@@ -34,13 +34,24 @@ Then open http://127.0.0.1:5000. Browse without an account, or click **Join** to
 
 **Practice mode:** set `MOCK=1` in `.env` to try everything with a canned answer. It needs no API key and costs nothing. For real labels, put your OpenRouter key in `.env` and set `MOCK=0`.
 
+## Put it online (Railway)
+
+So testers don't need your laptop on. About $5 a month on Railway's Hobby plan.
+
+1. Sign up at railway.com with GitHub, choose the Hobby plan, and create a project from this repo (`main`).
+2. Add a **Volume** to the service, mounted at `/data`. This is the private disk for the database and photos.
+3. Under **Variables** add: `OPENROUTER_API_KEY`, `MOCK=0`, `LAWHA_SECRET_KEY` (any long random text), `LAWHA_DATA_DIR=/data`, `LAWHA_HTTPS=1`. Leave `LAWHA_SAMPLES` out.
+4. Railway starts it with the `Procfile` (gunicorn, one worker). Under **Settings → Networking**, click **Generate Domain** for the link.
+
+Never commit the key. It lives only in Railway's Variables and your own `.env`.
+
 ## Check it
 
 ```bash
 python check.py
 ```
 
-Runs 77 free checks: the label guardrails, reading the owner's comments, the prompt-injection test, the sharing lock, photo cleaning, sign-in, recommendations, and who can see what. It uses a throwaway database, so it never touches your real one.
+Runs 78 free checks: the label guardrails, reading the owner's comments, the prompt-injection test, the sharing lock, photo cleaning, sign-in, recommendations, and who can see what. It uses a throwaway database, so it never touches your real one.
 
 `python cost_check.py sample_collection.json --tier cheap --runs 10` drafts the same show ten times and reports the cost. This one spends real credit.
 

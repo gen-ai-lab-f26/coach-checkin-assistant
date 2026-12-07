@@ -1,6 +1,8 @@
-"""LawHa's local database (SQLite, one file in private/, which is git-ignored).
+"""LawHa's database (SQLite, one file in private/, which is git-ignored).
 
-Everything a member adds stays on this computer: accounts, works, shows, photos.
+Everything a member adds stays in one private folder: accounts, works, shows, photos.
+On a laptop that is private/. On the hosted version it is the host's private disk,
+set with LAWHA_DATA_DIR, so it survives restarts and new deploys.
 Sample content (made-up artists and works with stock photos) is marked is_sample=1.
 """
 import json
@@ -10,7 +12,7 @@ import sqlite3
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-PRIVATE = ROOT / "private"
+PRIVATE = Path(os.environ.get("LAWHA_DATA_DIR") or ROOT / "private")
 UPLOADS = PRIVATE / "uploads"
 DB_PATH = PRIVATE / "lawha.db"
 

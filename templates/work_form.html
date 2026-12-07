@@ -15,7 +15,7 @@
       {% if w and w.paperwork_file %}<p class="small"><span class="badge">Has paperwork</span> Only you can see it.</p>{% endif %}
       <input id="paperwork" type="file" name="paperwork" accept="image/jpeg,image/png,image/webp"></div>
   </div>
-  <p class="small muted">Location and camera details are removed from photos before they're saved. Photos stay on this computer.</p>
+  <p class="small muted">Location and camera details are removed from photos before they're saved. Photos are kept privately and only shown to the people you choose.</p>
   {% for name, label in FIELD_LABELS.items() %}
   {% set f = facts[name] if facts else {'value': form.get(name, ''), 'source': form.get('src_' + name, 'memory')} %}
   <div class="fact">

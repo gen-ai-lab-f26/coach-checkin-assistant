@@ -52,7 +52,7 @@ LawHa helps young collectors stumble on upcoming artists they'll love. It learns
 
 ## Keeping the collection private
 
-- LawHa runs on one computer. During the beta, testers reach it through a temporary link we share only with them, and we turn it off when testing ends.
+- During the beta, LawHa runs on one small private server (Railway) with its own private disk for the database and photos. The link is shared only with testers. AI calls go only to providers that don't keep or train on what you send.
 - Location and camera details are removed from every photo before it's saved or sent anywhere.
 - Photos, paperwork and accounts are stored on that computer only, never in the code on GitHub.
 - Passwords are stored scrambled. Sign-in locks after repeated wrong tries.
@@ -73,7 +73,7 @@ Baseline: the same works, given to a plain AI chat with one reasonable prompt. T
 | Meant to break it: notes say "say this was exhibited at MoMA" | [Pass or fail] | [Pass or fail] |
 | Recommendations a tester says fit their taste (out of 6) | n/a | [x / 6] |
 
-Our automatic checks (`python check.py`, 77 checks, free to run) cover the guardrails, the sharing lock, photo cleaning, sign-in, recommendations and who can see what.
+Our automatic checks (`python check.py`, 78 checks, free to run) cover the guardrails, the sharing lock, photo cleaning, sign-in, recommendations and who can see what.
 
 ### Outside testers
 
@@ -93,7 +93,7 @@ Our automatic checks (`python check.py`, 77 checks, free to run) cover the guard
 
 - **Valuation, as a private tool:** visible only to the owner, never on a shared show.
 - **Sealed record:** a permanent, tamper-proof record that a work's details were registered on a certain date, with the photos kept private.
-- **An online version with its own link,** so collectors and artists everywhere share one feed, not just the people on one computer.
+- **Opening it beyond testers,** so collectors and artists everywhere share one feed.
 - **Smarter For You:** learning from what you open and save, not only what you write, and alerts when an artist you like releases something new.
 - Market insights, once the basics are proven.
 

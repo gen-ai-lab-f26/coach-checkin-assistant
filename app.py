@@ -45,6 +45,7 @@ server.config.update(
     SECRET_KEY=os.environ.get("LAWHA_SECRET_KEY") or secrets.token_hex(32),
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Strict",
+    SESSION_COOKIE_SECURE=os.environ.get("LAWHA_HTTPS") == "1",   # hosted: the sign-in cookie only travels over https
     PERMANENT_SESSION_LIFETIME=datetime.timedelta(hours=8),
     MAX_CONTENT_LENGTH=25 * 1024 * 1024,   # a work photo plus a paperwork photo
 )
@@ -923,3 +924,4 @@ def too_big(_e):
 if __name__ == "__main__":
     # 127.0.0.1 = only this computer can open it. Debug mode stays off: its console can run any code.
     server.run(host="127.0.0.1", port=5000, debug=False)
+# Hosted version: gunicorn runs `server` instead (see Procfile). Debug stays off there too.

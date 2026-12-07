@@ -348,6 +348,9 @@ expect("AI calls ask for providers that don't keep or train on data",
 src = (ROOT / "app.py").read_text(encoding="utf-8")
 expect("app runs only on this computer, with debug off",
        'host="127.0.0.1"' in src and "debug=False" in src and "debug=True" not in src)
+proc = (ROOT / "Procfile").read_text(encoding="utf-8")
+expect("hosted version: one gunicorn worker (one database file), no debug",
+       "gunicorn app:server" in proc and "--workers 1" in proc and "debug" not in proc)
 ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")
 expect(".gitignore keeps .env, private/ (database and photos), exports/ and photos out of the repo",
        all(p in ignored for p in [".env", "private/", "exports/", "*.jpg", "*.heic"]))
