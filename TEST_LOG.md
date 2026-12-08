@@ -117,7 +117,7 @@ Rules: give them only the temporary link and one sentence ("Sign up as a collect
 - **What they did:** added works from photos and scans, tried series and numbered prints, browsed their collection, tried to connect.
 - **What broke:** plain photos didn't look good enough to share; series and numbered prints were hard to add; the AI filled in nothing for a Jamil Molaeb painting (part of a series) while Claude found a lot; two testers couldn't connect (see H).
 - **What we changed:** the AI now fills every blank field with a first guess, marked as an estimate until the owner confirms; dropdowns with an "Other" option; a photo editor; sharper photos; a speed fix; a loading screen.
-- **How we checked:** 213 automated checks, all pass at last run. In the Dec 7 test with GPT-4o-mini, the plain chatbot repeated two claims from the test notes as facts: a MoMA exhibition and a $2 million valuation. LawHa omitted the exhibition claim and the claim that the work was an original Basquiat. LawHa flagged the phrase “significant investment” and locked sharing pending owner review.
+- **How we checked:** 213 automated checks, all pass at last run. In the Dec 7 test with GPT-4o-mini, the plain chatbot repeated three claims from the test notes as facts: a MoMA exhibition, an original Basquiat, and a $2 million valuation. LawHa left out the exhibition and authenticity claims, rephrased the valuation as "significant investment," flagged that phrase, and locked sharing pending owner review.
 - **Still open:** artist pictures are missing for five of the artists.
 
 ## 5. Known limits
