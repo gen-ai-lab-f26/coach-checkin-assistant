@@ -1154,18 +1154,28 @@ expect("a document added to a saved work fills its blanks as details to check, n
        (True, "", "Oil on linen", False, True))
 
 print("\n— A work's record as a PDF —")
-pubw = con.execute("SELECT * FROM works WHERE visibility='public' AND owner_id IS NOT NULL AND photo_file IS NOT NULL").fetchone()
+pubw = con.execute("SELECT * FROM works WHERE visibility='public' AND owner_id=? AND photo_file IS NOT NULL", (hid,)).fetchone()
 con.execute("UPDATE works SET acquired='Bought in Jounieh from a friend', notes='Hall cupboard' WHERE id=?", (pubw["id"],)); con.commit()
-rp = anon.get(f"/artworks/{pubw['id']}/record.pdf")
+rp = host.get(f"/artworks/{pubw['id']}/record.pdf")
 rtext = extract.pdf_text(rp.data)
-expect("anyone who can see a work can download its record as a one-page PDF, with LawHa's number",
+expect("the owner can download their piece's record as a one-page PDF, with LawHa's number",
        (rp.status_code, rp.mimetype, "A R T W O R K" in rtext, f"{pubw['id']:04d}" in rtext,
         len(__import__("pypdf").PdfReader(io.BytesIO(rp.data)).pages)), (200, "application/pdf", True, True, 1))
 expect("the PDF never holds how it was got, notes, prices or 'certificate' wording",
        any(x in rtext.lower() for x in ("jounieh", "cupboard", "$", "certif", "genuine")), False)
-expect("the work's page links to it", f"/artworks/{pubw['id']}/record.pdf" in anon.get(f"/artworks/{pubw['id']}").get_data(as_text=True))
-privw = con.execute("SELECT id FROM works WHERE visibility='private' AND owner_id IS NOT NULL").fetchone()
-expect("a private work's PDF is for its owner only", anon.get(f"/artworks/{privw['id']}/record.pdf").status_code, 404)
+expect("the owner's page links to it", f"/artworks/{pubw['id']}/record.pdf" in host.get(f"/artworks/{pubw['id']}").get_data(as_text=True))
+expect("visitors and other members don't see Download as PDF on someone else's piece, and can't fetch it",
+       ("Download as PDF" in anon.get(f"/artworks/{pubw['id']}").get_data(as_text=True),
+        "Download as PDF" in other.get(f"/artworks/{pubw['id']}").get_data(as_text=True),
+        anon.get(f"/artworks/{pubw['id']}/record.pdf").status_code, other.get(f"/artworks/{pubw['id']}/record.pdf").status_code),
+       (False, False, 404, 404))
+sneak = post(other, "/inventory/export", {"work": [str(pubw["id"])], "layout": "record", "format": "pdf"})
+expect("Save as PDF / PDF with other pieces only ever include your own works, even if someone else's number is sent",
+       (sneak.status_code, sneak.mimetype != "application/pdf", f'value="{pubw["id"]}"' in other.get(f"/inventory/export?work={pubw['id']}").get_data(as_text=True)),
+       (302, True, False))
+museum_or_sample = con.execute("SELECT id FROM works WHERE owner_id IS NULL OR is_sample=1").fetchone()
+if museum_or_sample:
+    expect("works with no owner here (museum or sample) have no PDF button", "Download as PDF" in host.get(f"/artworks/{museum_or_sample[0]}").get_data(as_text=True), False)
 
 one = con.execute("SELECT * FROM works WHERE owner_id=? AND photo_file IS NOT NULL", (hid,)).fetchone()
 expect("the work's page offers a PDF with other pieces, with this one already picked",

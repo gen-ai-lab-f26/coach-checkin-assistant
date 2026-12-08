@@ -556,7 +556,8 @@ def artwork_record_pdf(work_id):
     """The work's record as a one-page PDF, laid out like its page: only what anyone who can see
     the page already sees (never how it was got, notes, paperwork, AI guesses or prices)."""
     w = get_db().execute("SELECT * FROM works WHERE id=?", (work_id,)).fetchone()
-    if not w or not can_see_work(w):
+    me = current_user()
+    if not w or not me or w["owner_id"] != me["id"]:      # only the owner can download their piece's PDF
         abort(404)
     owner = get_db().execute("SELECT * FROM users WHERE id=?", (w["owner_id"],)).fetchone() if w["owner_id"] else None
     facts = work_facts(w)
