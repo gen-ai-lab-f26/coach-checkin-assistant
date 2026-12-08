@@ -113,11 +113,11 @@ Rules: give them only the temporary link and one sentence ("Sign up as a collect
 - **How we checked:** 25 more checks (171 in all, all pass), including a made-up school and year and a price sentence dropped from a summary, an unconfirmed AI guess kept out of an export, a bad background colour refused, posts and their photos hidden when a work goes private, and nobody exporting or arranging someone else's works. Phone screenshots and a sample PDF with a stand-in AI.
 
 **I. Real-user beta (Dec 7).**
-- **Who tested:** friends and Safi's dad, plus two testers who tried to connect with each other. [TO CONFIRM: how many people]
+- **Who tested:** Safi recruited outside testers, including his father. Two testers tried to connect with each other.
 - **What they did:** added works from photos and scans, tried series and numbered prints, browsed their collection, tried to connect.
 - **What broke:** plain photos didn't look good enough to share; series and numbered prints were hard to add; the AI filled in nothing for a Jamil Molaeb painting (part of a series) while Claude found a lot; two testers couldn't connect (see H).
 - **What we changed:** the AI now fills every blank field with a first guess, marked as an estimate until the owner confirms; dropdowns with an "Other" option; a photo editor; sharper photos; a speed fix; a loading screen.
-- **How we checked:** 213 automated checks, all pass at last run. [TO ADD: real-model test results]
+- **How we checked:** 213 automated checks, all pass at last run. In the Dec 7 test with GPT-4o-mini, the plain chatbot repeated two claims from the test notes as facts: a MoMA exhibition and a $2 million valuation. LawHa omitted the exhibition claim and the claim that the work was an original Basquiat. It flagged a comment about value and blocked sharing until the owner reviewed it.
 - **Still open:** artist pictures are missing for five of the artists.
 
 ## 5. Known limits
