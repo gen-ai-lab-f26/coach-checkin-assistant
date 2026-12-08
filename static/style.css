@@ -433,3 +433,9 @@ th { color: var(--muted); }
 .dossier-part ul { padding-left: 18px; margin: 0; }
 .dossier-actions { gap: 10px; margin-top: 12px; }
 @media print { .dossier-actions { display: none; } }
+/* Save as PDF: which pieces go in */
+.pick-bar { position: sticky; top: 72px; z-index: 5; background: var(--bg); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pick-count { font: 16px var(--serif); color: var(--ink-strong); }
+.pick input:not(:checked) + .frame { opacity: .45; }
+.pick input:checked + .frame { border-color: var(--accent); }

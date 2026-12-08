@@ -2,7 +2,7 @@
 {% block title %}My collection · LawHa{% endblock %}
 {% block content %}
 <div class="section-head" style="margin-top:0"><div><p class="kicker">What others see</p><h1 style="margin:0">My collection</h1></div>
-<a class="button" style="color:#fff" href="{{ url_for('work_new') }}">Add a work</a></div>
+<div class="row" style="gap:8px;justify-content:flex-end"><a class="button quiet small-btn" href="{{ url_for('export', shared=1) }}">Save as PDF</a><a class="button" style="color:#fff" href="{{ url_for('work_new') }}">Add a work</a></div></div>
 <p class="muted">The works you share with everyone, laid out your way. {% if me.anonymous %}Your name is private, so you have no public page yet.{% else %}This is how they look on <a href="{{ url_for('member', member_id=me.id) }}">your page</a>.{% endif %}</p>
 <details class="compose-open" id="post">
 <summary class="button small-btn">Share a thought</summary>

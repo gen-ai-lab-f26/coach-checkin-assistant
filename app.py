@@ -1222,9 +1222,11 @@ def export():
     works = arranged(con.execute("SELECT * FROM works WHERE owner_id=?", (u["id"],)).fetchall())
     if request.method == "GET":
         pre = {int(x) for x in request.args.getlist("work") if x.isdigit()}
+        if request.args.get("shared"):          # from My collection: the shared pieces start ticked
+            pre = {w["id"] for w in works if w["visibility"] == "public"}
         return render_template("export.html", works=works, LAYOUTS=export_mod.LAYOUTS, PAPERS=export_mod.PAPERS, pre=pre,
                                FIELDS=export_mod.FIELDS, DEFAULT_FIELDS=export_mod.DEFAULT_FIELDS,
-                               today=datetime.date.today().strftime("%B %Y"))
+                               today=datetime.date.today().strftime("%B %Y"), csv=bool(request.args.get("csv")))
     f = request.form
     chosen = {int(x) for x in f.getlist("work") if x.isdigit()}
     picked = [w for w in works if w["id"] in chosen]

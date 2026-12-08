@@ -659,7 +659,7 @@ expect("search terms pop up (materials) and shared works show; private works nev
 coll = host.get("/collection").get_data(as_text=True)
 inv = host.get("/inventory").get_data(as_text=True)
 expect("My collection shows shared works as tiles with Arrange; Inventory lists every work with Export",
-       ('class="tiles' in coll, "Arrange</a>" in coll, 'class="inv-list"' in inv, "Export</a>" in inv, "Private to you" in inv),
+       ('class="tiles' in coll, "Arrange</a>" in coll, 'class="inv-list"' in inv, "Save as PDF</a>" in inv, "Private to you" in inv),
        (True, True, True, True, True))
 
 print("\n— Collections, artist pages, posts about a work, summaries, export —")
@@ -1170,7 +1170,12 @@ expect("a private work's PDF is for its owner only", anon.get(f"/artworks/{privw
 one = con.execute("SELECT * FROM works WHERE owner_id=? AND photo_file IS NOT NULL", (hid,)).fetchone()
 expect("the work's page offers a PDF with other pieces, with this one already picked",
        (f"/inventory/export?work={one['id']}" in host.get(f"/artworks/{one['id']}").get_data(as_text=True),
-        f'value="{one["id"]}" checked' in host.get(f"/inventory/export?work={one['id']}").get_data(as_text=True)), (True, True))
+        bool(re.search(rf'value="{one["id"]}"[^>]* checked', host.get(f"/inventory/export?work={one['id']}").get_data(as_text=True)))), (True, True))
+expg = host.get("/inventory/export?shared=1").get_data(as_text=True)
+shared_ids = [r["id"] for r in con.execute("SELECT id FROM works WHERE owner_id=? AND visibility='public'", (hid,))]
+expect("Save as PDF from My collection starts with the shared pieces ticked, with a count and Select all / none",
+       (all(re.search(rf'value="{i}"[^>]* checked', expg) for i in shared_ids), "picked</span>" in expg, "Select all" in expg,
+        "Select none" in expg, "/inventory/export?shared=1" in host.get("/collection").get_data(as_text=True)), (True, True, True, True, True))
 con.execute("UPDATE works SET acquired='Bought in Jounieh from a friend' WHERE id=?", (one["id"],)); con.commit()
 ex = post(host, "/inventory/export", {"work": [str(one["id"])], "layout": "record", "paper": "A4", "format": "pdf",
                                       "field": ["title", "artist", "year", "medium", "size"]})

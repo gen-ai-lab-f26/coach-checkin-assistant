@@ -22,7 +22,7 @@
   <label class="small">Group <select name="group" onchange="this.form.submit()">{% for k, n in INV_GROUPS.items() %}<option value="{{ k }}" {{ 'selected' if look.group == k }}>{{ n }}</option>{% endfor %}</select></label>
   <noscript><button class="small-btn">Apply</button></noscript>
 </form>
-<div class="row tools"><a class="button quiet small-btn" href="{{ url_for('inventory_order') }}">Put in my own order</a><a class="button quiet small-btn" href="{{ url_for('export') }}">Export</a></div>
+<div class="row tools"><a class="button quiet small-btn" href="{{ url_for('inventory_order') }}">Put in my own order</a><a class="button small-btn" style="color:#fff" href="{{ url_for('export') }}">Save as PDF</a><a class="button quiet small-btn" href="{{ url_for('export', csv=1) }}">Export</a></div>
 {{ inv_items(groups, look, owner=True) }}
 {% else %}
 <div class="panel"><p>Your Inventory is empty. <a href="{{ url_for('work_new') }}">Add your first work</a>.</p></div>
