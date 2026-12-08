@@ -40,6 +40,7 @@
     <p><strong>Where and when you got it:</strong> {{ acquired.value if acquired and acquired.value else 'Not filled in' }}</p>
     {% if w.paperwork_file %}<p><span class="badge">Has paperwork</span></p>{% endif %}
     <p><a class="button quiet" href="{{ url_for('work_form', work_id=w.id) }}">Edit</a></p>
+    <form method="post" action="{{ url_for('work_delete', work_id=w.id) }}" class="delete-work" onsubmit="return confirm('Delete this work for good? Its photos, paperwork and the posts about it go too. This can\'t be undone.')">{{ csrf() }}<button type="submit" class="danger small-btn">Delete this work</button></form>
   </aside>
   {% endif %}
 </article>

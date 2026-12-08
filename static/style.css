@@ -439,3 +439,7 @@ th { color: var(--muted); }
 .pick-count { font: 16px var(--serif); color: var(--ink-strong); }
 .pick input:not(:checked) + .frame { opacity: .45; }
 .pick input:checked + .frame { border-color: var(--accent); }
+
+.delete-work { margin-top: 14px; }
+.delete-work button.danger { font-size: .78rem; }
+.delete-zone { margin: 36px 0 12px; padding-top: 16px; border-top: 1px solid var(--line, #ddd6cc); }

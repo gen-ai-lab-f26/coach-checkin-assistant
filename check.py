@@ -1190,5 +1190,22 @@ expect("several pieces: a cover, then one record page each; how it was got only 
        (len(__import__("pypdf").PdfReader(io.BytesIO(ex2.data)).pages), "Jounieh" in extract.pdf_text(ex2.data) or one["id"] not in map(int, two)),
        (3, True))
 
+# ---------- deleting a work: a quiet button with an are-you-sure, owner only ----------
+con.execute("INSERT INTO works (owner_id, title, visibility) VALUES (?, 'Piece to delete', 'public')", (hid,)); con.commit()
+gone_id = con.execute("SELECT id FROM works WHERE owner_id=? AND title='Piece to delete'", (hid,)).fetchone()[0]
+own_page, edit_page = host.get(f"/artworks/{gone_id}").get_data(as_text=True), host.get(f"/inventory/{gone_id}/edit").get_data(as_text=True)
+expect("the owner sees 'Delete this work', with an are-you-sure, on the work's page and its edit page",
+       ("Delete this work" in own_page, f"/inventory/{gone_id}/delete" in own_page, "confirm(" in own_page,
+        "Delete this work" in edit_page, "can't be undone" in edit_page), (True,) * 5)
+expect("visitors don't see the delete button", "Delete this work" in anon.get(f"/artworks/{gone_id}").get_data(as_text=True), False)
+stranger = client()
+post(stranger, "/signup", {"email": "stranger@example.com", "name": "Stranger", "role": "collector", "password": "a-long-test-password"})
+expect("another member can't delete it", (post(stranger, f"/inventory/{gone_id}/delete").status_code,
+       con.execute("SELECT COUNT(*) FROM works WHERE id=?", (gone_id,)).fetchone()[0]), (404, 1))
+d = post(host, f"/inventory/{gone_id}/delete")
+expect("the owner's delete removes it and goes back to the inventory",
+       (d.status_code, "/inventory" in d.headers.get("Location", ""), con.execute("SELECT COUNT(*) FROM works WHERE id=?", (gone_id,)).fetchone()[0]),
+       (302, True, 0))
+
 print("\nALL PASS" if ok else "\nSOME CHECKS FAILED")
 sys.exit(0 if ok else 1)

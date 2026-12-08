@@ -91,6 +91,10 @@
   <p class="small muted" style="margin:8px 0 0">It sends the photo and this work's details, never your comments, notes, where you got it, or your name. It may search the web for the artist.</p>
 </section>
 {% endif %}
+{% if w %}<section class="delete-zone">
+  <p class="small muted">Sold it, gave it away, or added it by mistake? Deleting removes this work, its photos, its paperwork and the posts about it. This can't be undone.</p>
+  <form method="post" action="{{ url_for('work_delete', work_id=w.id) }}" class="delete-work" onsubmit="return confirm('Delete this work for good? Its photos, paperwork and the posts about it go too. This can\'t be undone.')">{{ csrf() }}<button type="submit" class="danger small-btn">Delete this work</button></form>
+</section>{% endif %}
 <script src="{{ url_for('static', filename='photo.js') }}"></script>
 <script src="{{ url_for('static', filename='form.js') }}"></script>
 {% endblock %}
