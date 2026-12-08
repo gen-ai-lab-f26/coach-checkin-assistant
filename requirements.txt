@@ -5,4 +5,5 @@ gunicorn>=22.0
 opencv-python-headless>=4.10
 numpy>=1.26
 fpdf2>=2.8
+pypdf>=4.0
 pillow-heif>=0.18

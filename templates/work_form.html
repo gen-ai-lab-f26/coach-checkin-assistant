@@ -26,11 +26,12 @@
         <input type="hidden" name="view_zoom" value="{{ view.get('zoom', '') }}"><input type="hidden" name="view_x" value="{{ view.get('x', '') }}"><input type="hidden" name="view_y" value="{{ view.get('y', '') }}">
         <p class="small muted">Pinch or scroll to zoom, drag to move. The box takes the artwork's shape from its size.</p>
       </div>{% endif %}</div>
-    <div><label for="paperwork">Paperwork photo (optional): receipt, invoice or certificate</label>
+    <div><label for="paperwork">Paperwork</label>
+      <p class="small muted" style="margin-top:0">Optional. A photo or PDF of a receipt, invoice or certificate. LawHa copies the details it finds into any empty boxes, for you to check.</p>
       {% if w and w.paperwork_file %}<p class="small"><span class="badge">Has paperwork</span> Only you can see it.</p>{% endif %}
       <div data-photo>
-      <input id="paperwork" type="file" name="paperwork" accept="image/jpeg,image/png,image/webp">
-      <div class="photo-buttons row" hidden><button type="button" class="quiet" data-pick>{{ 'New photo' if w and w.photo_file else 'Add photo' }}</button></div>
+      <input id="paperwork" type="file" name="paperwork" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf">
+      <div class="photo-buttons row" hidden><button type="button" class="quiet" data-pick>{{ 'New photo or PDF' if w and w.paperwork_file else 'Add a photo or PDF' }}</button></div>
       <img class="photo-preview" alt="Preview of your photo" hidden></div></div>
   </div>
   <p class="small muted">Location and camera details are removed from photos before they're saved. Photos are kept privately and only shown to the people you choose.</p>
@@ -38,7 +39,7 @@
   {% for name, label in FIELD_LABELS.items() %}
   {% set f = facts[name] if facts else {'value': form.get(name, ''), 'source': form.get('src_' + name, 'memory')} %}
   <div class="fact{{ ' is-guess' if f.source == 'estimate' }}">
-    <label for="f_{{ name }}">{{ label }} <span class="optional">(optional)</span>{% if name in filled %} <span class="badge">from your words</span>{% elif f.source == 'estimate' %} <span class="badge guess">AI guess</span>{% endif %}</label>
+    <label for="f_{{ name }}">{{ label }} <span class="optional">(optional)</span>{% if name in filled %} <span class="badge">from your words</span>{% elif name in from_doc %} <span class="badge">from your document</span>{% elif f.source == 'estimate' and f.doc %} <span class="badge guess">from your document, check it</span>{% elif f.source == 'estimate' %} <span class="badge guess">AI guess</span>{% endif %}</label>
     {% if name == 'medium' %}
     {% set other = f.value and f.value not in MEDIUMS %}
     <div class="pick" data-other>

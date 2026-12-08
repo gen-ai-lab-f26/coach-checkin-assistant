@@ -246,7 +246,7 @@ def form_facts(w) -> dict:
         if name in facts and not facts[name]["value"] and isinstance(g, dict):
             page = g.get("source") if isinstance(g.get("source"), dict) else {}
             url = page.get("url", "") if str(page.get("url", "")).startswith("https://") else ""
-            facts[name] = {"value": g.get("value", ""), "source": "estimate", "why": g.get("why", ""),
+            facts[name] = {"value": g.get("value", ""), "source": "estimate", "why": g.get("why", ""), "doc": bool(g.get("from_doc")),
                            "page": url, "site": urlparse(url).netloc.removeprefix("www.") if url else ""}
     return facts
 
@@ -403,6 +403,25 @@ def save_upload(file_storage) -> str:
     return name
 
 
+MAX_PDF_BYTES = 15 * 1024 * 1024
+
+
+def save_paperwork(file_storage):
+    """A receipt or certificate: a photo (cleaned like any photo) or a PDF (kept as it is, owner-only).
+    Returns (file name, the PDF's words or "", a small copy of the photo for the AI or "")."""
+    head = file_storage.stream.read(5)
+    file_storage.stream.seek(0)
+    if head != b"%PDF-":
+        name = save_upload(file_storage)
+        return name, "", small_data_url((db.UPLOADS / name).read_bytes(), side=1600)
+    raw = file_storage.read()
+    if len(raw) > MAX_PDF_BYTES:
+        raise PhotoError("That PDF is larger than 15 MB. Please use a smaller one.")
+    name = secrets.token_hex(16) + ".pdf"
+    (db.UPLOADS / name).write_bytes(raw)
+    return name, extract.pdf_text(raw), ""
+
+
 def member_role(show_id, uid):
     if not uid:
         return None
@@ -457,6 +476,10 @@ def media(work_id, kind):
         except Exception:
             made = None
         resp = send_file(io.BytesIO(made or raw), mimetype="image/jpeg")
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+    if f.endswith(".pdf"):                      # a PDF of paperwork: downloaded, never opened inside LawHa
+        resp = send_file(db.UPLOADS / f, mimetype="application/pdf", as_attachment=True, download_name="paperwork.pdf")
         resp.headers["Cache-Control"] = "no-store"
         return resp
     side = request.args.get("w", type=int)
@@ -1218,7 +1241,8 @@ def work_new():
         f = request.form
         try:
             photo = save_upload(request.files["photo"]) if request.files.get("photo") and request.files["photo"].filename else None
-            papers = save_upload(request.files["paperwork"]) if request.files.get("paperwork") and request.files["paperwork"].filename else None
+            papers, doc_text, doc_img = (save_paperwork(request.files["paperwork"]) if request.files.get("paperwork")
+                                         and request.files["paperwork"].filename else (None, "", ""))
         except PhotoError as e:
             flash(str(e))
             return render_template("work_new.html", form=f), 400
@@ -1226,16 +1250,37 @@ def work_new():
         values = {n: "" for n in FACT_FIELDS}
         values.update({"title": f.get("title", "").strip()[:200], "artist": f.get("artist", "").strip()[:200],
                        "year": f.get("year", "").strip()[:20]})
+        typed = {n: v for n, v in values.items() if v}
+        # the document first: facts copied word for word from the owner's certificate or receipt
+        doc = extract.read_document(doc_text, doc_img) if papers else {"facts": {}}
+        if papers and papers.endswith(".pdf") and not doc_text:
+            flash("LawHa couldn't find any words in that PDF (it may be a scanned picture). "
+                  "It's saved; to have it read, add a photo of it instead.")
+        from_doc, differs = [], []
+        for name, val in doc["facts"].items():
+            if name not in values:
+                continue
+            if values[name]:
+                if extract._doc_norm(values[name]) != extract._doc_norm(val):
+                    differs.append(f"{FIELD_LABELS[name].lower()}: \"{val}\"")
+                continue
+            values[name] = val
+            from_doc.append(name)
+        if differs:
+            flash("Your document says " + "; ".join(differs) + ". LawHa kept what you typed. Check it below.")
         raw = (db.UPLOADS / photo).read_bytes() if photo else b""
         read = extract.read_work(comments, small_data_url(raw) if raw else "",
                                  known={n: v for n, v in values.items() if v})
         filled = []
         for name, val in read["facts"].items():
-            if name in values and not values[name]:
-                values[name] = val
+            if name in values and (not values[name] or name in from_doc):
+                values[name] = val             # the owner's own words win over the document's
                 filled.append(name)
+                if name in from_doc:
+                    from_doc.remove(name)
         guesses = {n: g for n, g in read["guesses"].items() if n in values and not values[n]}
-        sources = {n: ("memory" if values[n] else "estimate" if n in guesses else "unknown") for n in FACT_FIELDS}
+        sources = {n: ("paperwork" if n in from_doc else "memory" if values[n] else "estimate" if n in guesses else "unknown")
+                   for n in FACT_FIELDS}
         original, style, problems = None, f.get("photo_style", "frame"), []
         style = style if style in PHOTO_STYLES else "frame"
         if photo:                              # a clean "scan" of the artwork; the original is kept
@@ -1252,7 +1297,8 @@ def work_new():
                              json.dumps(problems), papers])
         con.commit()
         want = "public" if f.get("visibility") == "public" else "private"
-        return redirect(url_for("work_form", work_id=cur.lastrowid, review=1, want=want, filled=",".join(filled)))
+        return redirect(url_for("work_form", work_id=cur.lastrowid, review=1, want=want, filled=",".join(filled),
+                                doc=",".join(from_doc) or None))
     return render_template("work_new.html", form={})
 
 
@@ -1273,6 +1319,8 @@ def work_form(work_id=None):
                 if typed[name]:
                     old = old_guesses.get(name) or {}
                     guesses[name] = {"value": typed[name], "why": old.get("why", "AI first guess")}
+                    if old.get("from_doc") and old.get("value") == typed[name]:
+                        guesses[name]["from_doc"] = True
                     if old.get("source") and old.get("value") == typed[name]:
                         guesses[name]["source"] = old["source"]     # keep the link while it's the same guess
                 values[name], sources[name] = "", ("estimate" if typed[name] else "unknown")
@@ -1281,10 +1329,18 @@ def work_form(work_id=None):
             values[name], sources[name] = val, (src if val else "unknown")
         try:
             photo = save_upload(request.files["photo"]) if request.files.get("photo") and request.files["photo"].filename else None
-            papers = save_upload(request.files["paperwork"]) if request.files.get("paperwork") and request.files["paperwork"].filename else None
+            papers, doc_text, doc_img = (save_paperwork(request.files["paperwork"]) if request.files.get("paperwork")
+                                         and request.files["paperwork"].filename else (None, "", ""))
         except PhotoError as e:
             flash(str(e))
             return render_template("work_form.html", w=w, form=f), 400
+        doc_found = []
+        if papers and w:                      # new paperwork on a saved work: its facts fill the blanks,
+            for name, val in extract.read_document(doc_text, doc_img)["facts"].items():   # to be checked first
+                if name in values and not values[name]:
+                    guesses[name] = {"value": val, "why": "Copied from your document", "from_doc": True}
+                    sources[name] = "estimate"
+                    doc_found.append(name)
         vis = "public" if f.get("visibility") == "public" else "private"
         con = get_db()
         cols = [COLUMN[n] for n in FACT_FIELDS]
@@ -1333,13 +1389,18 @@ def work_form(work_id=None):
         if vis == "public" and (not w or w["visibility"] != "public"):
             log_activity(f"shared a work: {values['title'] or 'Untitled'}", url_for("artwork", work_id=wid))
         con.commit()
+        if doc_found:
+            flash("LawHa read your document and filled " + ", ".join(FIELD_LABELS[n].lower() for n in doc_found)
+                  + ". Check them below, then save again.")
+            return redirect(url_for("work_form", work_id=wid, review=1))
         flash("Saved to your collection.")
         return redirect(url_for("inventory"))
     review = request.args.get("review") == "1"
     filled = [x for x in request.args.get("filled", "").split(",") if x in FIELD_LABELS]
+    from_doc = [x for x in request.args.get("doc", "").split(",") if x in FIELD_LABELS]
     want = request.args.get("want") if request.args.get("want") in ("public", "private") else None
     return render_template("work_form.html", w=w, form={}, facts=form_facts(w) if w else None,
-                           review=review, filled=filled, want=want)
+                           review=review, filled=filled, from_doc=from_doc, want=want)
 
 
 @server.post("/inventory/<int:work_id>/about")
