@@ -51,9 +51,9 @@
   {% for w in works %}{% set src = work_img(w, size=800) %}
   <li><a href="{{ url_for('work_form', work_id=w.id) if owner else url_for('artwork', work_id=w.id) }}">
     <span class="inv-thumb">{% if src %}<img src="{{ src }}" alt="" loading="lazy">{% endif %}</span>
-    <span class="inv-text"><strong class="serif">{{ w.title or 'Untitled' }}</strong>
-      <span class="small">{{ w.artist_name or 'Artist unknown' }}{% if w.year %}, {{ w.year }}{% endif %}</span>
-      <span class="small muted">{{ [w.medium, w.size]|select|join(' · ') }}</span>
+    <span class="inv-text"><strong class="serif">{{ w.title or 'Untitled' }}{% if w.year %} <span class="inv-year">({{ w.year }})</span>{% endif %}</strong>
+      <span class="small">{{ w.artist_name or 'Artist unknown' }}</span>
+      {% set blurb = inv_blurb(w, owner) %}{% if blurb %}<span class="small inv-blurb">{{ blurb }}</span>{% endif %}
       {% if owner %}{% set src_ = (w.sources|fromjson).values()|list %}<span class="small muted">{{ 'Everyone' if w.visibility == 'public' else 'Only you' }}{% if 'estimate' in src_ %} · {{ src_|select('eq','estimate')|list|length }} AI guesses to check{% endif %}{% if w.paperwork_file %} · Has paperwork{% endif %}</span>{% endif %}
     </span></a></li>
   {% endfor %}

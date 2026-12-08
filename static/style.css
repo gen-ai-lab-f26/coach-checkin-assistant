@@ -372,3 +372,13 @@ th { color: var(--muted); }
 .intro.calm * { animation: none !important; opacity: 1; transform: none; }
 @keyframes intro-fade { to { opacity: 1; } }
 @keyframes intro-rule { to { transform: scaleX(1); } }
+
+/* My collection: the post box stays folded into one button until you open it */
+.compose-open { margin: 14px 0 18px; }
+.compose-open > summary { list-style: none; display: inline-flex; cursor: pointer; }
+.compose-open > summary::-webkit-details-marker { display: none; }
+.compose-open[open] > summary { margin-bottom: 10px; }
+.compose-open[open] > summary::after { content: " ×"; margin-left: 4px; }
+/* Inventory list: title (year), artist, then a quick description */
+.inv-year { color: var(--muted, #6f675d); font-size: 15px; }
+.inv-blurb { color: var(--ink, #1a1814); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

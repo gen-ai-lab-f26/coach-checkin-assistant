@@ -20,7 +20,6 @@
 <form class="row tools inv-tools" method="post" action="{{ url_for('inventory_look_save') }}">{{ csrf() }}
   <label class="small">Sort <select name="sort" onchange="this.form.submit()">{% for k, n in INV_SORTS.items() %}<option value="{{ k }}" {{ 'selected' if look.sort == k }}>{{ n }}</option>{% endfor %}</select></label>
   <label class="small">Group <select name="group" onchange="this.form.submit()">{% for k, n in INV_GROUPS.items() %}<option value="{{ k }}" {{ 'selected' if look.group == k }}>{{ n }}</option>{% endfor %}</select></label>
-  <label class="small">Show <select name="view" onchange="this.form.submit()">{% for k, n in INV_VIEWS.items() %}<option value="{{ k }}" {{ 'selected' if look.view == k }}>{{ n }}</option>{% endfor %}</select></label>
   <noscript><button class="small-btn">Apply</button></noscript>
 </form>
 <div class="row tools"><a class="button quiet small-btn" href="{{ url_for('inventory_order') }}">Put in my own order</a><a class="button quiet small-btn" href="{{ url_for('export') }}">Export</a></div>

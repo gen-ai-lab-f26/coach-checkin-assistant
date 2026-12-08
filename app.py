@@ -199,7 +199,23 @@ def inject():
     return {"me": current_user(), "csrf_token": session.get("csrf", ""), "ROLES": ROLES, "SOURCES": SOURCES,
             "FIELD_LABELS": FIELD_LABELS, "FORM_SOURCES": FORM_SOURCES, "MEDIUMS": MEDIUMS, "PHOTO_STYLES": PHOTO_STYLES, "BOX_SHAPES": BOX_SHAPES,
             "photo_style_of": photo_style_of, "display_name": display_name, "work_img": work_img,
-            "plain_reason": plain_reason, "samples_on": db.samples_on(), "unread": unread_count()}
+            "plain_reason": plain_reason, "inv_blurb": inv_blurb, "samples_on": db.samples_on(), "unread": unread_count()}
+
+
+def inv_blurb(w, owner=False, n=110) -> str:
+    """A quick description for an Inventory row. The owner sees their own words about the work (or
+    the AI's reading if they made one); others only ever see the material and size."""
+    basics = " · ".join(x for x in (w["medium"], w["size"]) if x)
+    text = ""
+    if owner:
+        try:
+            reading = json.loads(w["about"] or "{}").get("reading", "")
+        except (ValueError, TypeError, AttributeError):
+            reading = ""
+        text = " ".join((w["notes"] or w["description"] or reading or "").split())
+        if len(text) > n:
+            text = text[:n].rsplit(" ", 1)[0].rstrip(",.;:") + "…"
+    return text or basics
 
 
 def unread_count() -> int:
@@ -889,7 +905,7 @@ def inventory_look(u):
         look = {}
     return {"sort": look.get("sort") if look.get("sort") in INV_SORTS else "mine",
             "group": look.get("group") if look.get("group") in INV_GROUPS else "none",
-            "view": look.get("view") if look.get("view") in INV_VIEWS else "list"}
+            "view": "list"}           # Safi: the Inventory is always a list
 
 
 def _year_key(w):

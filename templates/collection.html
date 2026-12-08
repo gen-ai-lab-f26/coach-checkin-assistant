@@ -4,7 +4,9 @@
 <div class="section-head" style="margin-top:0"><div><p class="kicker">What others see</p><h1 style="margin:0">My collection</h1></div>
 <a class="button" style="color:#fff" href="{{ url_for('work_new') }}">Add a work</a></div>
 <p class="muted">The works you share with everyone, laid out your way. {% if me.anonymous %}Your name is private, so you have no public page yet.{% else %}This is how they look on <a href="{{ url_for('member', member_id=me.id) }}">your page</a>.{% endif %}</p>
-<form class="panel composer" id="post" method="post" action="{{ url_for('feed_post') }}" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('collection') }}">
+<details class="compose-open" id="post">
+<summary class="button small-btn">Share a thought</summary>
+<form class="panel composer" method="post" action="{{ url_for('feed_post') }}" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('collection') }}">
   <label for="body" class="visually-hidden">Write a post</label>
   <textarea id="body" name="body" rows="3" maxlength="{{ POST_MAX }}" placeholder="Share a thought about art: a show you saw, an artist you love, a work you live with…"></textarea>
   <div class="row" style="justify-content:space-between">
@@ -15,6 +17,8 @@
   </div>
   <p class="small muted" style="margin:8px 0 0">Posts show on the Feed for everyone{% if me.anonymous %}; yours show as "A private member"{% endif %}. Please don't post prices or private details.</p>
 </form>
+</details>
+<script>(function () { var d = document.getElementById("post"); if (location.hash === "#post") d.open = true; d.addEventListener("toggle", function () { if (d.open) document.getElementById("body").focus(); }); })();</script>
 {% if works %}
 <div class="row tools"><a class="button quiet small-btn" href="{{ url_for('arrange') }}">Arrange</a></div>
 {{ tiles(works, look, owner=True) }}

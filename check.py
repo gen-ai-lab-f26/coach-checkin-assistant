@@ -687,8 +687,8 @@ expect("Inventory is private by default: no inventory page, private works stay h
         "whole inventory" in anon.get(f"/members/{hid}").get_data(as_text=True)), (404, 404, False))
 post(host, "/inventory/look", {"sort": "title", "group": "shared", "view": "grid"})
 inv = host.get("/inventory").get_data(as_text=True)
-expect("the owner picks sort, groups and view, and odd choices are ignored",
-       ("Shared with everyone" in inv, "Only you</h3>" in inv or "Only you <span" in inv, 'class="grid inv-grid"' in inv,
+expect("the owner picks sort and groups, the Inventory is always a list, and odd choices are ignored",
+       ("Shared with everyone" in inv, "Only you</h3>" in inv or "Only you <span" in inv, 'class="inv-list"' in inv and 'inv-grid' not in inv,
         post(host, "/inventory/look", {"sort": "drop table"}).status_code == 302 and json.loads(
             con.execute("SELECT inventory_look FROM users WHERE id=?", (hid,)).fetchone()[0])["sort"]), (True, True, True, "title"))
 post(host, "/inventory/order", {"order": [str(wid), str(pub), "999999"]})
@@ -940,6 +940,24 @@ expect("posts from people you follow come first on the Feed, saying why", "You f
 post(fa, "/follow", {"kind": "member", "id": gal_id, "action": "unfollow"})
 expect("Unfollow works", "0 followers" in fa.get(f"/members/{gal_id}").get_data(as_text=True)
        and "You follow Sample Gallery." not in fa.get("/feed").get_data(as_text=True))
+
+# ---------- Inventory rows and the folded post box ----------
+con.execute("INSERT INTO works (owner_id, title, artist_name, year, medium, size, notes, visibility) VALUES (?,?,?,?,?,?,?,'private')",
+            (host_id, "Window Light", "Rana Kassem", "2015", "Oil on board", "40 x 50 cm",
+             "Bought from the artist in Beirut. It hangs in the kitchen and catches the morning sun, which is why I love it so much."))
+con.commit()
+inv = fa.get("/inventory").get_data(as_text=True)
+expect("an Inventory row shows the picture, title (date) and a quick description in the owner's words",
+       all(x in inv for x in ("inv-thumb", "Window Light <span class=\"inv-year\">(2015)</span>", "Bought from the artist in Beirut. It hangs")))
+expect("long descriptions are cut short", "why I love it so much" not in inv)
+post(fa, "/inventory/public", {"public": "on"})
+pub_inv = anon.get(f"/members/{host_id}/inventory").get_data(as_text=True)
+expect("on the owner's page, others see only material and size, never the owner's words",
+       ("Oil on board · 40 x 50 cm" in pub_inv, "Bought from the artist" in pub_inv), (True, False))
+post(fa, "/inventory/public", {"public": "off"})
+col = fa.get("/collection").get_data(as_text=True)
+expect("on My collection, the post box is one 'Share a thought' button that opens into the box",
+       '<details class="compose-open" id="post">' in col and "Share a thought</summary>" in col and 'action="/feed/post"' in col)
 
 print("\nALL PASS" if ok else "\nSOME CHECKS FAILED")
 sys.exit(0 if ok else 1)
