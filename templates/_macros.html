@@ -1,7 +1,7 @@
 {% macro work_card(w, token='') %}
 <a class="card-work" href="{{ url_for('artwork', work_id=w.id) }}">
   <div class="frame">
-    {% set src = work_img(w, token) %}
+    {% set src = work_img(w, token, size=800) %}
     {% if src %}<img src="{{ src }}" alt="{{ w.title or 'Untitled' }}" loading="lazy" onerror="this.outerHTML='<div class=noimg>Image unavailable offline</div>'">
     {% else %}<div class="noimg">No photo yet</div>{% endif %}
   </div>

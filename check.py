@@ -895,5 +895,19 @@ post(other, "/login", {"email": "gallery@example.com", "password": "another-long
 expect("...not another member", post(other, f"/artists/{pid}/photo/remove").status_code, 404)
 expect("...and the picture is still there", con.execute("SELECT photo_file FROM artists WHERE id=?", (pid,)).fetchone()[0] != "")
 
+# ---------- speed: browsers keep the stylesheet, scripts and photos; never private pages ----------
+import re as _re  # noqa: E402
+fast = client()
+post(fast, "/login", {"email": "gallery@example.com", "password": "another-long-password"})
+home_html = fast.get("/feed")
+css_link = _re.search(r'href="(/static/style\.css\?v=\d+)"', home_html.get_data(as_text=True))
+expect("the stylesheet link carries its version, so a new deploy is picked up straight away", bool(css_link))
+expect("signed in, browsers keep the versioned stylesheet instead of downloading it on every page",
+       "immutable" in fast.get(css_link.group(1) if css_link else "/static/style.css").headers.get("Cache-Control", ""))
+expect("signed-in pages themselves are still never kept", home_html.headers.get("Cache-Control"), "no-store")
+expect("the font loads straight from the page head (not chained behind the stylesheet)",
+       "fonts.googleapis.com/css2?family=EB+Garamond" in home_html.get_data(as_text=True)
+       and "@import" not in (ROOT / "static" / "style.css").read_text(encoding="utf-8"))
+
 print("\nALL PASS" if ok else "\nSOME CHECKS FAILED")
 sys.exit(0 if ok else 1)

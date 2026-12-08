@@ -102,9 +102,26 @@ def lock_headers(resp):
         "default-src 'self'; img-src 'self' data: https://images.unsplash.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com; "
         "script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
-    if session.get("uid"):
-        resp.headers["Cache-Control"] = "no-store"   # no copies of private pages in the browser cache
+    if request.endpoint == "static":
+        # the stylesheet and scripts: links carry the file's version (?v=), so browsers can keep
+        # them; a new deploy changes the link. Without a version, keep them only briefly.
+        resp.headers["Cache-Control"] = ("public, max-age=31536000, immutable" if request.args.get("v")
+                                         else "public, max-age=300")
+    elif session.get("uid") and not resp.mimetype.startswith("image/"):
+        # no copies of private pages or exports in the browser cache. Photos set their own rule.
+        resp.headers["Cache-Control"] = "no-store"
     return resp
+
+
+@server.url_defaults
+def static_version(endpoint, values):
+    """Adds the file's version to links to the stylesheet and scripts, so browsers can keep them
+    until the file changes."""
+    if endpoint == "static" and "filename" in values and "v" not in values:
+        try:
+            values["v"] = int((Path(server.static_folder) / values["filename"]).stat().st_mtime)
+        except OSError:
+            pass
 
 
 class Lockout:
@@ -428,7 +445,8 @@ def media(work_id, kind):
     side = request.args.get("w", type=int)
     path = display_copy(f, side) if side in DISPLAY_SIDES else db.UPLOADS / f
     resp = send_file(path, mimetype="image/jpeg")
-    resp.headers["Cache-Control"] = "no-store" if w["visibility"] != "public" else "private, max-age=300"
+    # kept only in the viewer's own browser (never shared caches), so going back and forth is quick
+    resp.headers["Cache-Control"] = "private, max-age=600" if w["visibility"] != "public" else "private, max-age=3600"
     return resp
 
 
