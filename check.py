@@ -862,6 +862,23 @@ f, _ = fake_web(people=[])
 lawha.find_artist_photo(aid, "Nobody Online", "all", fetch=f)
 a = con.execute("SELECT * FROM artists WHERE id=?", (aid,)).fetchone()
 expect("nothing found: no picture, and LawHa doesn't keep asking", a["photo_file"] == "" and a["photo_checked"] == "done")
+def busy(url):
+    raise OSError("429 Too Many Requests")
+
+
+try:
+    artist_photos.find_picture("Test Painter", busy)
+    expect("a busy source is reported as 'try later', not 'nothing found'", False)
+except artist_photos.TryLater:
+    expect("a busy source is reported as 'try later', not 'nothing found'", True)
+bid = con.execute("INSERT INTO artists (name, user_id) VALUES ('Busy Painter', ?)", (uid0,)).lastrowid
+con.commit()
+lawha.find_artist_photo(bid, "Busy Painter", "all", fetch=busy)
+b = con.execute("SELECT * FROM artists WHERE id=?", (bid,)).fetchone()
+expect("after a busy minute the artist stays unchecked, so a later visit tries again", b["photo_checked"], "")
+os.environ["MOCK"] = "0"
+expect("...but not straight away", lawha.artist_photo_job(b, False) == "all" and bid in lawha._photo_tried)
+os.environ["MOCK"] = "1"
 pid = con.execute("INSERT INTO artists (name, user_id) VALUES ('Test Painter', ?)", (uid0,)).lastrowid
 con.commit()
 f, _ = fake_web(people=[("Q1", "Test Painter", ["Q5"], ["Q1028181"], "")], works=[("Blue Garden", "Blue garden.jpg")])

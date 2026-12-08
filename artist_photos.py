@@ -133,14 +133,28 @@ def _credit(kind, name, title, pic):
     return f"{work} by {name}{', photo: ' + pic['by'] if pic['by'] and pic['by'] != name else ''}. {licence[:1].upper() + licence[1:]}, via Wikimedia Commons."
 
 
+class TryLater(Exception):
+    """A source was busy or didn't answer, and nothing was found: ask again later, not never."""
+
+
 def find_picture(name, fetch=_get, want_works=True):
-    """The artist's portrait, else (when want_works) one of their works. None when nothing relevant is free to show."""
+    """The artist's portrait, else (when want_works) one of their works. None when nothing relevant
+    is free to show. Raises TryLater when nothing was found but a source failed along the way."""
     name = (name or "").strip()
-    found = None
+    failed = []
     try:
-        ent = find_artist(name, fetch)
+        found = _find_picture(name, fetch, want_works, failed)
     except Exception:
-        ent = None
+        found = None
+        failed.append(True)
+    if not found and failed:
+        raise TryLater(name)
+    return found
+
+
+def _find_picture(name, fetch, want_works, failed):
+    found = None
+    ent = find_artist(name, fetch)
     if ent:
         label = ent.get("labels", {}).get("en", {}).get("value", "") or name
         portrait = [v for v in _values(ent, "P18") if isinstance(v, str)][:1]
@@ -154,6 +168,7 @@ def find_picture(name, fetch=_get, want_works=True):
             works = _wikidata_works(ent.get("id", ""), fetch)
         except Exception:
             works = []
+            failed.append(True)
         pics = commons_pictures([f for _, f in works], fetch) if works else []
         if pics:
             title = dict((f.replace("_", " "), t) for t, f in works).get(pics[0]["file"].replace("_", " "), "")
@@ -164,6 +179,7 @@ def find_picture(name, fetch=_get, want_works=True):
     try:
         return _aic_work(name, fetch)
     except Exception:
+        failed.append(True)
         return None
 
 

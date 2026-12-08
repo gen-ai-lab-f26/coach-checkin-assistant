@@ -497,6 +497,8 @@ def artist_works(con, name, limit=200):
 
 
 _photo_jobs, _photo_lock = set(), threading.Lock()
+_photo_tried = {}                 # artist id -> when a lookup last failed, to wait before trying again
+PHOTO_RETRY_SECONDS = 15 * 60
 
 
 def artist_photo_job(a, has_works):
@@ -516,15 +518,15 @@ def find_artist_photo(artist_id, name, job, fetch=None):
     fetch = fetch or artist_photos._get
     try:
         found = artist_photos.find_picture(name, fetch, want_works=(job == "all"))
-    except Exception:
-        found = None
-    fname = ""
-    if found:
-        try:
+        fname = ""
+        if found:
             fname = f"artist-{artist_id}-{secrets.token_hex(6)}.jpg"
             (db.UPLOADS / fname).write_bytes(artist_photos.as_jpeg(fetch(found["url"])))
-        except Exception:
-            found, fname = None, ""
+    except Exception:
+        # a source was busy or didn't answer: leave the artist unchecked so a later visit tries
+        # again (start_artist_photos waits a while between tries)
+        _photo_tried[artist_id] = time.time()
+        return
     con = db.connect(DB_FILE)
     try:
         if found:
@@ -544,7 +546,7 @@ def start_artist_photos(rows, limit=3):
     started = 0
     for a, has_works in rows:
         job = artist_photo_job(a, has_works)
-        if not job or started >= limit:
+        if not job or started >= limit or time.time() - _photo_tried.get(a["id"], 0) < PHOTO_RETRY_SECONDS:
             continue
         with _photo_lock:
             if a["id"] in _photo_jobs:
