@@ -1,9 +1,10 @@
-{% extends "base.html" %}{% from "_macros.html" import work_card, csrf with context %}
+{% extends "base.html" %}{% from "_macros.html" import work_card, csrf, follow_button with context %}
 {% block title %}{{ a.name }} · LawHa{% endblock %}
 {% block content %}
 <p class="kicker">Artist{% if a.is_sample %} · Sample{% endif %}</p>
 <h1>{{ a.name }}</h1>
 {% if a.location %}<p class="muted">{{ a.location }}</p>{% endif %}
+{% if not a.is_sample %}<p class="row">{{ follow_button('artist', a.id, followed, followers, me) }}</p>{% endif %}
 {% if pic.src %}<style>
   /* the artist's portrait or one of their works from a free source, framed on the wall tone */
   .artist-pic { margin: 14px 0 18px; max-width: 340px; }

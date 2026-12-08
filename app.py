@@ -633,7 +633,8 @@ def artist(artist_id):
                                 (artist_id, u["id"])).fetchone()
     start_artist_photos([(a, bool(works))])
     pic = artist_picture(a)            # the works are on the page already, so no work photo here
-    return render_template("artist.html", a=a, works=works, claimed=claimed, pic=pic)
+    followed, followers = follow_state("artist", artist_id)
+    return render_template("artist.html", a=a, works=works, claimed=claimed, pic=pic, followed=followed, followers=followers)
 
 
 @server.get("/media/artist/<int:artist_id>")
@@ -1128,8 +1129,9 @@ def member(member_id):
     posts = con.execute("SELECT COUNT(*) FROM posts WHERE user_id=?", (member_id,)).fetchone()[0]
     summary = m["summary"] if m["summary_public"] else ""
     me = current_user()
+    followed, followers = follow_state("member", member_id)
     return render_template("member.html", m=m, works=works, look=collection_look(m), posts=posts, summary=summary,
-                           mine=bool(me and me["id"] == m["id"]))
+                           mine=bool(me and me["id"] == m["id"]), followed=followed, followers=followers)
 
 
 def own_work(work_id):
@@ -1624,15 +1626,27 @@ def feed_entries(u):
         a = x["a"]
         out.append({"kind": "artist", "id": a["id"], "when": "", "a": a, "img": x["img"], "pic": x["pic"],
                     "text": " ".join(x or "" for x in (a["name"], a["bio"], a["location"], a["audience"], a["summary"]))})
+    fol = following(u["id"]) if u else {"member": set(), "artist": set(), "artist_names": set()}
     for e in out:
-        e["why"] = ""
-        if me_text and not (e["kind"] == "post" and e["mine"]):
+        e["why"], e["followed"] = "", False
+        if e.get("author_id") in fol["member"] and not e.get("anonymous"):
+            e["followed"], e["why"] = True, f"You follow {e['author']}."
+        elif e["kind"] == "work" and (e["w"]["artist_name"] or "").strip().lower() in fol["artist_names"]:
+            e["followed"], e["why"] = True, f"You follow {e['w']['artist_name'].strip()}."
+        elif e["kind"] == "post" and e["work"] and (e["work"]["artist"] or "").strip().lower() in fol["artist_names"]:
+            e["followed"], e["why"] = True, f"You follow {e['work']['artist'].strip()}."
+        elif e["kind"] == "artist" and e["id"] in fol["artist"]:
+            e["followed"], e["why"] = True, "You follow this artist."
+        if not e["why"] and me_text and not (e["kind"] == "post" and e["mine"]):
             common = matching.shared(me_text, e["text"])[:3]
             if common:
                 e["why"] = f"You both mention {matching.and_list(common)}."
     dated = sorted([e for e in out if e["kind"] != "artist"], key=lambda e: e["when"] or "", reverse=True)
-    fits = [e for e in dated if e["why"]][:6]   # up to six that fit you go first, then everything by date
-    dated = fits + [e for e in dated if e not in fits]
+    # newest from people and artists you follow first (up to ten), then up to six that fit what
+    # you're into, then everything by date
+    followed_first = [e for e in dated if e["followed"]][:10]
+    fits = [e for e in dated if e["why"] and not e["followed"]][:6]
+    dated = followed_first + fits + [e for e in dated if e not in followed_first and e not in fits]
     artists = sorted([e for e in out if e["kind"] == "artist"], key=lambda e: not e["why"])
     mixed = []                                  # an interesting artist after every few cards
     for i, e in enumerate(dated):
@@ -1814,6 +1828,70 @@ def social_search():
     q = request.args.get("q", "").strip()[:40]
     people, artists, works, terms = social_search_results(q, current_user()["id"], 30) if q else ([], [], [], [])
     return render_template("social_search.html", q=q, people=people, artists=artists, works=works, terms=terms)
+
+
+# ---------- following: members and artist pages ----------
+
+def follow_target(kind, target_id):
+    """The member or artist page that can be followed, or None. Private (anonymous) members can't be."""
+    con = get_db()
+    if kind == "member":
+        return con.execute("SELECT * FROM users WHERE id=? AND anonymous=0", (target_id,)).fetchone()
+    if kind == "artist":
+        return con.execute("SELECT * FROM artists WHERE id=?", (target_id,)).fetchone()
+    return None
+
+
+def follow_state(kind, target_id):
+    """(do I follow it, how many followers) for a member or artist page."""
+    con, u = get_db(), current_user()
+    n = con.execute("SELECT COUNT(*) FROM follows WHERE kind=? AND target_id=?", (kind, target_id)).fetchone()[0]
+    mine = bool(u and con.execute("SELECT 1 FROM follows WHERE follower_id=? AND kind=? AND target_id=?",
+                                  (u["id"], kind, target_id)).fetchone())
+    return mine, n
+
+
+def following(uid):
+    """Who a member follows: {"member": {ids}, "artist": {ids}, "artist_names": {lowercase names}}."""
+    con = get_db()
+    out = {"member": set(), "artist": set(), "artist_names": set()}
+    for r in con.execute("SELECT kind, target_id FROM follows WHERE follower_id=?", (uid,)):
+        out[r["kind"]].add(r["target_id"])
+    if out["artist"]:
+        marks = ",".join("?" * len(out["artist"]))
+        out["artist_names"] = {r[0].strip().lower() for r in con.execute(
+            f"SELECT name FROM artists WHERE id IN ({marks})", tuple(out["artist"]))}
+    return out
+
+
+@server.post("/follow")
+@login_required
+def follow():
+    u, f = current_user(), request.form
+    kind, target_id = f.get("kind", ""), f.get("id", type=int)
+    t = follow_target(kind, target_id) if target_id else None
+    if not t or (kind == "member" and t["id"] == u["id"]):
+        abort(404)
+    con = get_db()
+    if f.get("action") == "unfollow":
+        con.execute("DELETE FROM follows WHERE follower_id=? AND kind=? AND target_id=?", (u["id"], kind, target_id))
+    else:
+        con.execute("INSERT OR IGNORE INTO follows (follower_id, kind, target_id) VALUES (?,?,?)", (u["id"], kind, target_id))
+    con.commit()
+    default = url_for("member", member_id=target_id) if kind == "member" else url_for("artist", artist_id=target_id)
+    return redirect(back_to(default))
+
+
+@server.get("/social/following")
+@login_required
+def social_following():
+    con, uid = get_db(), current_user()["id"]
+    people = con.execute("SELECT u.* FROM follows f JOIN users u ON u.id=f.target_id WHERE f.follower_id=? "
+                         "AND f.kind='member' AND u.anonymous=0 ORDER BY f.id DESC", (uid,)).fetchall()
+    artists = con.execute("SELECT a.* FROM follows f JOIN artists a ON a.id=f.target_id WHERE f.follower_id=? "
+                          "AND f.kind='artist' ORDER BY f.id DESC", (uid,)).fetchall()
+    followers = con.execute("SELECT COUNT(*) FROM follows WHERE kind='member' AND target_id=?", (uid,)).fetchone()[0]
+    return render_template("social_following.html", people=people, artists=artists, followers=followers)
 
 
 @server.get("/social")

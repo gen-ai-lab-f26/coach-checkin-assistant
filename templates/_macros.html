@@ -61,3 +61,16 @@
 {% endif %}
 {% endfor %}
 {% endmacro %}
+
+{# Follow / Following for a member or an artist page #}
+{% macro follow_button(kind, id, followed, followers, me) %}
+<span class="follow" style="display:inline-flex;align-items:center;gap:10px">
+{% if me %}<form method="post" action="{{ url_for('follow') }}" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="id" value="{{ id }}">
+  <input type="hidden" name="next" value="{{ request.path }}">
+  {% if followed %}<input type="hidden" name="action" value="unfollow"><button class="quiet small-btn" type="submit" title="Stop following">Following</button>
+  {% else %}<button class="small-btn" type="submit">Follow</button>{% endif %}</form>
+{% else %}<a class="button small-btn" href="{{ url_for('login') }}">Follow</a>{% endif %}
+<span class="small muted">{{ followers }} follower{{ '' if followers == 1 else 's' }}</span>
+</span>
+{% endmacro %}

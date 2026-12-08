@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}
+{% block title %}Following · LawHa{% endblock %}
+{% block content %}
+<style>.follow-row { display: flex; align-items: center; gap: 10px; } .follow-row .sbar-item { flex: 1; }</style>
+<div class="feed-col">
+{% with active='following' %}{% include "_social_tabs.html" %}{% endwith %}
+<p class="small muted">{{ followers }} {{ 'person follows' if followers == 1 else 'people follow' }} you. New things from people and artists you follow come first on your Feed.</p>
+<h3>People</h3>
+{% if people %}<ul class="result-list">{% for p in people %}<li class="follow-row"><a class="sbar-item" href="{{ url_for('member', member_id=p.id) }}"><span class="avatar">{{ p.name[0] }}</span>
+  <span class="sbar-text"><strong>{{ p.name }}</strong><span class="small muted">{{ ROLES[p.role] }}{% if p.location %} · {{ p.location }}{% endif %}</span></span></a>
+  <form method="post" action="{{ url_for('follow') }}">{{ csrf() }}<input type="hidden" name="kind" value="member"><input type="hidden" name="id" value="{{ p.id }}"><input type="hidden" name="action" value="unfollow"><input type="hidden" name="next" value="{{ request.path }}"><button class="quiet small-btn" type="submit">Unfollow</button></form></li>{% endfor %}</ul>
+{% else %}<p class="muted">You're not following anyone yet. Open someone's page and press Follow, or search above.</p>{% endif %}
+<h3>Artists</h3>
+{% if artists %}<ul class="result-list">{% for a in artists %}<li class="follow-row"><a class="sbar-item" href="{{ url_for('artist', artist_id=a.id) }}"><span class="avatar">{{ a.name[0] }}</span>
+  <span class="sbar-text"><strong>{{ a.name }}</strong><span class="small muted">{{ 'On LawHa' if a.user_id else 'Not on LawHa yet' }}{% if a.location %} · {{ a.location }}{% endif %}</span></span></a>
+  <form method="post" action="{{ url_for('follow') }}">{{ csrf() }}<input type="hidden" name="kind" value="artist"><input type="hidden" name="id" value="{{ a.id }}"><input type="hidden" name="action" value="unfollow"><input type="hidden" name="next" value="{{ request.path }}"><button class="quiet small-btn" type="submit">Unfollow</button></form></li>{% endfor %}</ul>
+{% else %}<p class="muted">No artists yet. Artist pages have a Follow button too.</p>{% endif %}
+</div>
+{% endblock %}

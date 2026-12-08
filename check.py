@@ -909,5 +909,37 @@ expect("the font loads straight from the page head (not chained behind the style
        "fonts.googleapis.com/css2?family=EB+Garamond" in home_html.get_data(as_text=True)
        and "@import" not in (ROOT / "static" / "style.css").read_text(encoding="utf-8"))
 
+# ---------- following people and artist pages ----------
+con = lawha_db.connect(os.environ["LAWHA_DB"])
+fa = client(); post(fa, "/signup", {"email": "follower@example.com", "name": "Fay Follower", "role": "collector", "password": "follower-long-password"})
+fb = client(); post(fb, "/login", {"email": "gallery@example.com", "password": "another-long-password"})
+host_id = con.execute("SELECT id FROM users WHERE email='follower@example.com'").fetchone()[0]
+gal_id = con.execute("SELECT id FROM users WHERE email='gallery@example.com'").fetchone()[0]
+shy_id = con.execute("SELECT id FROM users WHERE email='shy@example.com'").fetchone()[0]
+page = fa.get(f"/members/{gal_id}").get_data(as_text=True)
+expect("someone else's page has a Follow button and a follower count", ">Follow<" in page and "0 followers" in page)
+expect("visitors without an account are sent to sign in to follow", "/login" in anon.get(f"/members/{gal_id}").get_data(as_text=True))
+post(fa, "/follow", {"kind": "member", "id": gal_id})
+page = fa.get(f"/members/{gal_id}").get_data(as_text=True)
+expect("after Follow, the button says Following and the count goes up", ">Following<" in page and "1 follower" in page)
+post(fa, "/follow", {"kind": "member", "id": gal_id})
+expect("following twice still counts once", con.execute("SELECT COUNT(*) FROM follows WHERE follower_id=? AND kind='member' AND target_id=?",
+                                                       (host_id, gal_id)).fetchone()[0], 1)
+expect("you can't follow yourself", post(fa, "/follow", {"kind": "member", "id": host_id}).status_code, 404)
+expect("private members can't be followed", post(fa, "/follow", {"kind": "member", "id": shy_id}).status_code, 404)
+expect("following needs an account", post(anon, "/follow", {"kind": "member", "id": gal_id}).status_code, 302)
+expect("Social > Following lists who you follow", "Sample Gallery" in fa.get("/social/following").get_data(as_text=True))
+fart = con.execute("INSERT INTO artists (name, user_id) VALUES ('Followed Artist', ?)", (gal_id,)).lastrowid
+con.commit()
+post(fa, "/follow", {"kind": "artist", "id": fart})
+expect("artist pages can be followed too", "1 follower" in fa.get(f"/artists/{fart}").get_data(as_text=True)
+       and "Followed Artist" in fa.get("/social/following").get_data(as_text=True))
+post(fb, "/feed/post", {"body": "A note from the gallery about light."})
+feed_html = fa.get("/feed").get_data(as_text=True)
+expect("posts from people you follow come first on the Feed, saying why", "You follow Sample Gallery." in feed_html)
+post(fa, "/follow", {"kind": "member", "id": gal_id, "action": "unfollow"})
+expect("Unfollow works", "0 followers" in fa.get(f"/members/{gal_id}").get_data(as_text=True)
+       and "You follow Sample Gallery." not in fa.get("/feed").get_data(as_text=True))
+
 print("\nALL PASS" if ok else "\nSOME CHECKS FAILED")
 sys.exit(0 if ok else 1)

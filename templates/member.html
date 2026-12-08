@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import csrf, tiles with context %}
+{% extends "base.html" %}{% from "_macros.html" import csrf, tiles, follow_button with context %}
 {% block title %}{{ m.name }} · LawHa{% endblock %}
 {% block content %}
 <div class="member-head">
@@ -15,10 +15,11 @@
     {% if m.summary %}<form method="post" action="{{ url_for('member_summary') }}">{{ csrf() }}<input type="hidden" name="action" value="{{ 'hide' if m.summary_public else 'show' }}"><button class="small-btn{{ ' quiet' if m.summary_public }}" type="submit">{{ 'Hide from my page' if m.summary_public else 'Show on my page' }}</button></form>{% endif %}
     <a class="button quiet small-btn" href="{{ url_for('arrange') }}">Arrange</a>
     <a class="button quiet small-btn" href="{{ url_for('inventory') }}">Inventory</a>
+    <a class="button quiet small-btn" href="{{ url_for('social_following') }}">{{ followers }} follower{{ '' if followers == 1 else 's' }} · Following</a>
   </div>
   <p class="small muted" style="margin-bottom:0">The AI only reads your profile, the works you share and your posts. Nothing private.</p>
 </div>
-{% elif me %}<p class="row"><a class="button small-btn" href="{{ url_for('social_thread', other_id=m.id) }}">Message</a><a class="button quiet small-btn" href="{{ url_for('circle', to=m.id) }}#ask">Ask to collaborate</a></p>{% endif %}
+{% else %}<p class="row">{{ follow_button('member', m.id, followed, followers, me) }}{% if me %}<a class="button quiet small-btn" href="{{ url_for('social_thread', other_id=m.id) }}">Message</a><a class="button quiet small-btn" href="{{ url_for('circle', to=m.id) }}#ask">Ask to collaborate</a>{% endif %}</p>{% endif %}
 {% if m.inventory_public %}<p><a class="button quiet small-btn" href="{{ url_for('member_inventory', member_id=m.id) }}">See {{ 'my' if mine else m.name ~ "'s" }} whole inventory</a></p>{% endif %}
 {% if works %}{{ tiles(works, look) }}{% else %}<p class="muted">No shared works yet.</p>{% endif %}
 <script src="{{ url_for('static', filename='form.js') }}"></script>

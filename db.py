@@ -128,6 +128,14 @@ CREATE TABLE IF NOT EXISTS artist_claims (  -- "this is me": an artist asking to
   created TEXT DEFAULT CURRENT_TIMESTAMP,
   UNIQUE (artist_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS follows (  -- a member following another member, or an artist's page
+  id INTEGER PRIMARY KEY,
+  follower_id INTEGER NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL CHECK (kind IN ('member','artist')),
+  target_id INTEGER NOT NULL,
+  created TEXT DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (follower_id, kind, target_id)
+);
 CREATE TABLE IF NOT EXISTS messages (  -- one-to-one messages between members (Social > Messages)
   id INTEGER PRIMARY KEY,
   from_user INTEGER NOT NULL REFERENCES users(id),
