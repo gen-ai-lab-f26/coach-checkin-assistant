@@ -145,3 +145,83 @@ def build_csv(items, opts) -> bytes:
     for it in items:
         w.writerow([it["facts"].get(f, "") for f in fields] + ([it.get("summary", "")] if opts.get("summary") else []))
     return ("﻿" + out.getvalue()).encode("utf-8")      # the mark lets Excel read accents
+
+
+# ---------- one work's record, laid out like a printed card (Dec 8, from Safi's example) ----------
+# The same details anyone can see on the work's page: never notes, paperwork, how it was got,
+# AI guesses or prices. It is LawHa's record of what the owner shared, not a certificate.
+
+ACCENT = (122, 46, 34)
+INK = (26, 24, 20)
+MUTED = (138, 131, 122)
+WALL = (236, 231, 223)
+
+
+def _spaced(text):
+    return "  ".join(" ".join(word) for word in text.upper().split())
+
+
+def build_record(rec: dict) -> bytes:
+    """rec: title, intro, facts [(label, value)], shown, artist, foot_left, foot_right, photo (a path or None)."""
+    pdf = _Doc("A4")
+    pdf.has_cover = True                     # no page-number footer on this one
+    pdf.add_page(format=(148, 210))
+    W, M = pdf.w, 14
+    pdf.set_text_color(*ACCENT)
+    pdf.set_font("Serif", "", 7)
+    pdf.set_y(12)
+    pdf.cell(0, 4, _spaced("LawHa"), align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_text_color(*INK)
+    pdf.set_font("Serif", "", 15)
+    pdf.set_y(22)
+    pdf.cell(0, 8, _spaced("Artwork record"), align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Serif", "", 8.5)
+    pdf.set_text_color(70, 64, 58)
+    pdf.set_xy(M + 6, 34)
+    pdf.multi_cell(W - 2 * (M + 6), 4.4, rec.get("intro", ""), align="C")
+    # the photo on a soft mat
+    top = pdf.get_y() + 5
+    box_w, box_h = W - 2 * M, 72
+    pdf.set_fill_color(*WALL)
+    pdf.rect(M, top, box_w, box_h, style="F")
+    if rec.get("photo"):
+        _image(pdf, rec["photo"], M + 5, top + 5, box_w - 10, box_h - 10)
+    else:
+        pdf.set_xy(M, top + box_h / 2 - 3)
+        pdf.set_text_color(*MUTED)
+        pdf.cell(box_w, 6, "No photo yet", align="C")
+    # the label
+    y = top + box_h + 8
+    label_x, value_x = M + 16, M + 52
+    for label, value in rec.get("facts", []):
+        pdf.set_xy(label_x, y)
+        pdf.set_font("Serif", "", 6.5)
+        pdf.set_text_color(*ACCENT)
+        pdf.cell(value_x - label_x, 5, _spaced(label))
+        pdf.set_xy(value_x, y - 0.3)
+        pdf.set_font("Serif", "", 9.5)
+        pdf.set_text_color(*INK)
+        pdf.multi_cell(W - value_x - M, 5, value)
+        y = max(y + 6.5, pdf.get_y() + 1.5)
+    if rec.get("shown"):
+        pdf.set_xy(M + 6, y + 3)
+        pdf.set_font("Serif", "", 8.5)
+        pdf.set_text_color(70, 64, 58)
+        pdf.multi_cell(W - 2 * (M + 6), 4.4, rec["shown"], align="C")
+        y = pdf.get_y()
+    if rec.get("artist"):
+        pdf.set_y(max(y + 8, 168))
+        pdf.set_font("Serif", "", 11)
+        pdf.set_text_color(*INK)
+        pdf.cell(0, 6, rec["artist"], align="C", new_x="LMARGIN", new_y="NEXT")
+        pdf.set_font("Serif", "", 6.5)
+        pdf.cell(0, 4, _spaced("The artist"), align="C", new_x="LMARGIN", new_y="NEXT")
+    # the bottom line: when it was shared, and LawHa's own number
+    pdf.set_draw_color(222, 216, 206)
+    pdf.line(M, pdf.h - 14, W - M, pdf.h - 14)
+    pdf.set_font("Serif", "", 6.5)
+    pdf.set_text_color(*ACCENT)
+    pdf.set_xy(M, pdf.h - 12)
+    pdf.cell((W - 2 * M) / 2, 4, rec.get("foot_left", "").upper())
+    pdf.cell((W - 2 * M) / 2, 4, rec.get("foot_right", ""), align="R")
+    return bytes(pdf.output())

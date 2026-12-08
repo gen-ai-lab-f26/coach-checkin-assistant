@@ -420,3 +420,5 @@ th { color: var(--muted); }
   body, .record-photo { background: #fff; }
   .record-photo img { box-shadow: none; max-height: 60vh; }
 }
+.record-dl { margin: 36px 0 0; }
+@media print { .record-dl { display: none; } }

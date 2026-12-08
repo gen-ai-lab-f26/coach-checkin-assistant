@@ -1134,5 +1134,19 @@ expect("a document added to a saved work fills its blanks as details to check, n
         "from your document, check it" in host.get(r.headers["Location"]).get_data(as_text=True)),
        (True, "", "Oil on linen", False, True))
 
+print("\n— A work's record as a PDF —")
+pubw = con.execute("SELECT * FROM works WHERE visibility='public' AND owner_id IS NOT NULL AND photo_file IS NOT NULL").fetchone()
+con.execute("UPDATE works SET acquired='Bought in Jounieh from a friend', notes='Hall cupboard' WHERE id=?", (pubw["id"],)); con.commit()
+rp = anon.get(f"/artworks/{pubw['id']}/record.pdf")
+rtext = extract.pdf_text(rp.data)
+expect("anyone who can see a work can download its record as a one-page PDF, with LawHa's number",
+       (rp.status_code, rp.mimetype, "A R T W O R K" in rtext, f"{pubw['id']:04d}" in rtext,
+        len(__import__("pypdf").PdfReader(io.BytesIO(rp.data)).pages)), (200, "application/pdf", True, True, 1))
+expect("the PDF never holds how it was got, notes, prices or 'certificate' wording",
+       any(x in rtext.lower() for x in ("jounieh", "cupboard", "$", "certif", "genuine")), False)
+expect("the work's page links to it", f"/artworks/{pubw['id']}/record.pdf" in anon.get(f"/artworks/{pubw['id']}").get_data(as_text=True))
+privw = con.execute("SELECT id FROM works WHERE visibility='private' AND owner_id IS NOT NULL").fetchone()
+expect("a private work's PDF is for its owner only", anon.get(f"/artworks/{privw['id']}/record.pdf").status_code, 404)
+
 print("\nALL PASS" if ok else "\nSOME CHECKS FAILED")
 sys.exit(0 if ok else 1)

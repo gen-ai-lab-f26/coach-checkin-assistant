@@ -548,6 +548,42 @@ def artwork(work_id):
                            acquired=acquired, shows=shows, record_no=record_number(w), shared_on=long_date(w["created"]))
 
 
+@server.get("/artworks/<int:work_id>/record.pdf")
+def artwork_record_pdf(work_id):
+    """The work's record as a one-page PDF, laid out like its page: only what anyone who can see
+    the page already sees (never how it was got, notes, paperwork, AI guesses or prices)."""
+    w = get_db().execute("SELECT * FROM works WHERE id=?", (work_id,)).fetchone()
+    if not w or not can_see_work(w):
+        abort(404)
+    owner = get_db().execute("SELECT * FROM users WHERE id=?", (w["owner_id"],)).fetchone() if w["owner_id"] else None
+    facts = work_facts(w)
+    facts.pop("acquired", None)
+    artist = facts["artist"]["value"]
+    if w["is_sample"]:
+        intro = "A sample work, to show how LawHa looks."
+    elif w["source"]:
+        intro = "From a museum's open collection, which anyone may use" + (f": a work by {artist}." if artist else ".") \
+            + (f" {w['credit']}" if w["credit"] else "")
+    else:
+        intro = f"A work by {artist or 'an artist not named yet'}" \
+            + (f", shared on LawHa by {display_name(owner).rstrip('.')}." if owner else ".")
+    labels = {"year": "Year", "edition": "Edition"}
+    rows = [("Title", f"\u201c{w['title']}\u201d" if w["title"] else "Untitled")]
+    rows += [(labels.get(k, FIELD_LABELS[k]), f["value"]) for k, f in facts.items() if f["value"] and k != "title"]
+    shows = get_db().execute("SELECT s.title, s.venue, s.start_date FROM show_works sw JOIN shows s ON s.id=sw.show_id "
+                             "WHERE sw.work_id=? AND s.visibility='public' ORDER BY s.start_date, s.id", (work_id,)).fetchall()
+    shown = ("Shown in " + "; ".join(s["title"] + (f", {s['venue']}" if s["venue"] else "")
+                                     + (f" / {s['start_date'][:4]}" if s["start_date"] else "") for s in shows) + ".") if shows else ""
+    photo = display_copy(w["photo_file"], 1600) if w["photo_file"] else None
+    data = export_mod.build_record({"intro": intro, "facts": rows, "shown": shown, "artist": artist, "photo": photo,
+                                    "foot_left": "" if (w["is_sample"] or w["source"]) else f"Shared · {long_date(w['created'])}",
+                                    "foot_right": record_number(w)})
+    name = re.sub(r"[^A-Za-z0-9]+", "-", w["title"] or "artwork").strip("-")[:60] or "artwork"
+    resp = send_file(io.BytesIO(data), mimetype="application/pdf", as_attachment=True, download_name=f"{name}-LawHa-record.pdf")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 def record_number(w) -> str:
     """LawHa's own number for a work's page, like the number on a printed card: LAWHA · 2026 · 0007."""
     return f"LAWHA · {(w['created'] or '')[:4] or '----'} · {w['id']:04d}"

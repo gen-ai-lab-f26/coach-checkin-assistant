@@ -30,6 +30,8 @@
 
   {% if artist %}<div class="record-artist"><a href="{{ url_for('artist_named', n=artist) }}">{{ artist }}</a><span>The artist</span></div>{% endif %}
 
+  <p class="record-dl"><a class="button quiet small-btn" href="{{ url_for('artwork_record_pdf', work_id=w.id) }}">Download as PDF</a></p>
+
   <footer class="record-foot"><span>{% if shared_on and not w.is_sample and not w.source %}Shared · {{ shared_on }}{% endif %}</span><span>{{ record_no }}</span></footer>
 
   {% if is_owner %}
