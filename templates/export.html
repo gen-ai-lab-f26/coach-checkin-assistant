@@ -2,13 +2,13 @@
 {% block title %}Export · LawHa{% endblock %}
 {% block content %}
 <p class="kicker">Inventory</p><h1 style="margin-top:0">Export</h1>
-<p class="muted">Pick works and make a PDF to print, email or send to a gallery, framer or insurer, or a spreadsheet. Only facts you've confirmed go in. No AI guesses you haven't checked, and no prices.</p>
+<p class="muted">Pick one work or many and make a PDF to print, email or send to a gallery, framer or insurer, or a spreadsheet. Only facts you've confirmed go in. No AI guesses you haven't checked, and no prices.</p>
 <form method="post">{{ csrf() }}
   <div class="section-head" style="margin:8px 0"><p class="kicker" style="margin:0">1. Pick works</p>
     <span class="small"><a href="#" data-all="1">All</a> · <a href="#" data-all="0">None</a></span></div>
   <div class="pick-grid">
     {% for w in works %}{% set src = work_img(w, size=800) %}
-    <label class="pick"><input type="checkbox" name="work" value="{{ w.id }}">
+    <label class="pick"><input type="checkbox" name="work" value="{{ w.id }}"{{ ' checked' if w.id in pre }}>
       <span class="frame">{% if src %}<img src="{{ src }}" alt="" loading="lazy">{% else %}<span class="noimg small">No photo</span>{% endif %}</span>
       <span class="small">{{ w.title or 'Untitled' }}</span></label>
     {% endfor %}
@@ -21,7 +21,7 @@
     <select name="layout">{% for k, label in LAYOUTS.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
     <select name="paper" aria-label="Paper size">{% for k, label in PAPERS.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
     <p class="kicker">4. Cover page</p>
-    <label class="inline"><input type="checkbox" name="cover" checked> Add a cover page</label>
+    <label class="inline"><input type="checkbox" name="cover"{{ ' checked' if pre|length != 1 }}> Add a cover page</label>
     <label class="small" for="ct">Title</label><input id="ct" name="cover_title" maxlength="120" value="{{ me.name }}'s collection">
     <label class="small" for="cs">Line under the title (optional)</label><input id="cs" name="cover_subtitle" maxlength="200" value="{{ today }}">
     <p class="kicker">5. File</p>

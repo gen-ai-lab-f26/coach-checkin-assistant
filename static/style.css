@@ -422,3 +422,14 @@ th { color: var(--muted); }
 }
 .record-dl { margin: 36px 0 0; }
 @media print { .record-dl { display: none; } }
+/* the mini dossier under a work's record */
+.dossier { max-width: 640px; margin: 56px auto 0; padding-top: 28px; border-top: 1px solid var(--line); }
+.dossier-kicker { font: 500 11px var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--accent); margin: 0 0 6px; text-align: center; }
+.dossier-head { text-align: center; font-size: 28px; margin: 0 0 22px; }
+.dossier-part { margin: 0 0 22px; }
+.dossier-part h3 { font: 500 11px/1.6 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-strong); margin: 0 0 6px; }
+.dossier-part h3 .src { font: 12px var(--sans); letter-spacing: 0; text-transform: none; color: var(--muted); margin-left: 6px; }
+.dossier-part p, .dossier-part li { font: 17px/1.6 var(--serif); color: var(--ink-strong); margin: 0 0 6px; }
+.dossier-part ul { padding-left: 18px; margin: 0; }
+.dossier-actions { gap: 10px; margin-top: 12px; }
+@media print { .dossier-actions { display: none; } }

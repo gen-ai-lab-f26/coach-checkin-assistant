@@ -187,6 +187,8 @@ NEW_COLUMNS = {"users": {"taste": "TEXT DEFAULT ''",
                          "photo_scan": "TEXT", "photo_adjust": "TEXT DEFAULT '{}'",
                          # "About this work": the AI's write-up for the owner only, and when it was made
                          "about": "TEXT DEFAULT '{}'", "about_at": "TEXT",
+                         # the owner chose to show the write-up (the mini dossier) on the work's page
+                         "about_public": "INTEGER DEFAULT 0",
                          # the owner's layout of their collection: tile size and place
                          "tile": "TEXT DEFAULT 'small'", "position": "INTEGER",
                          # the owner's own order in their Inventory list

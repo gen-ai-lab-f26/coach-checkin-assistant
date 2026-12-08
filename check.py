@@ -611,13 +611,32 @@ ab3 = extract.about_work({"artist": "Youssef Aoun"}, "", ask=style_only)
 expect("About this work: the owner's own artist is kept as theirs", (ab3["artist"]["name"], ab3["artist"]["evidence"]), ("Youssef Aoun", "owner"))
 os.environ["MOCK"] = "1"
 _about = extract.about_work
-extract.about_work = lambda d, p="", ask=None: _about(d, p, ask=about_ai)
+extract.about_work = lambda d, p="", ask=None, posts=None: _about(d, p, ask=about_ai, posts=posts)
 post(host, f"/inventory/{pub}/about")
 extract.about_work = _about
 own_page = host.get(f"/inventory/{pub}/edit").get_data(as_text=True)
 expect("the owner sees 'About this work' on the work's page", "About this work" in own_page and "Baissour" in own_page)
 expect("nobody else sees it", "Baissour" not in anon.get(f"/artworks/{pub}").get_data(as_text=True)
        and post(gallery, f"/inventory/{pub}/about").status_code == 404)
+expect("the dossier sits on the work's page for its owner, marked as only theirs",
+       all(x in host.get(f"/artworks/{pub}").get_data(as_text=True) for x in ('id="dossier"', "Baissour", "Only you see this", "close-up of the signature")))
+post(host, f"/inventory/{pub}/about/show", {"action": "show"})
+dpage = anon.get(f"/artworks/{pub}").get_data(as_text=True)
+expect("after Show on this page, everyone sees the dossier with its sources, but never the owner-only advice or prices",
+       ("Baissour" in dpage, "https://example.org/molaeb" in dpage, "found online, each with its page" in dpage, "close-up of the signature" in dpage,
+        "$" in dpage.split('id="dossier"')[1].split("</section>")[0]), (True, True, True, False, False))
+expect("someone else can't show or hide it", post(gallery, f"/inventory/{pub}/about/show", {"action": "hide"}).status_code == 404
+       and "Baissour" in anon.get(f"/artworks/{pub}").get_data(as_text=True))
+extract.about_work = lambda d, p="", ask=None, posts=None: _about(d, p, ask=about_ai, posts=posts)
+post(host, f"/inventory/{pub}/about", {"next": "page"})
+extract.about_work = _about
+expect("writing it again makes it private until the owner shows it again", "Baissour" in anon.get(f"/artworks/{pub}").get_data(as_text=True), False)
+seen_posts = {}
+def posts_ai(m, t, extra=None):
+    seen_posts["msg"] = json.dumps(m)
+    return about_ai(m, t, extra)
+extract.about_work({"artist": "Jamil Molaeb"}, "", ask=posts_ai, posts=["Bought it in Jounieh. The birds look like they're arguing.", ""])
+expect("the dossier can use the owner's own posts about the work, sent as data", "<owner_posts>" in seen_posts["msg"] and "arguing" in seen_posts["msg"])
 full = anon.get(f"/media/work/{pub}/photo")
 small = anon.get(f"/media/work/{pub}/photo?w=800")
 expect("grids get a lighter copy; the full photo stays for zooming", (full.status_code, small.status_code,
@@ -1147,6 +1166,24 @@ expect("the PDF never holds how it was got, notes, prices or 'certificate' wordi
 expect("the work's page links to it", f"/artworks/{pubw['id']}/record.pdf" in anon.get(f"/artworks/{pubw['id']}").get_data(as_text=True))
 privw = con.execute("SELECT id FROM works WHERE visibility='private' AND owner_id IS NOT NULL").fetchone()
 expect("a private work's PDF is for its owner only", anon.get(f"/artworks/{privw['id']}/record.pdf").status_code, 404)
+
+one = con.execute("SELECT * FROM works WHERE owner_id=? AND photo_file IS NOT NULL", (hid,)).fetchone()
+expect("the work's page offers a PDF with other pieces, with this one already picked",
+       (f"/inventory/export?work={one['id']}" in host.get(f"/artworks/{one['id']}").get_data(as_text=True),
+        f'value="{one["id"]}" checked' in host.get(f"/inventory/export?work={one['id']}").get_data(as_text=True)), (True, True))
+con.execute("UPDATE works SET acquired='Bought in Jounieh from a friend' WHERE id=?", (one["id"],)); con.commit()
+ex = post(host, "/inventory/export", {"work": [str(one["id"])], "layout": "record", "paper": "A4", "format": "pdf",
+                                      "field": ["title", "artist", "year", "medium", "size"]})
+ext = extract.pdf_text(ex.data)
+expect("one picked piece makes a one-page PDF in the artwork-record style, without how it was got unless ticked",
+       (ex.mimetype, len(__import__("pypdf").PdfReader(io.BytesIO(ex.data)).pages), "A R T W O R K" in ext, "Jounieh" in ext),
+       ("application/pdf", 1, True, False))
+two = [str(r["id"]) for r in con.execute("SELECT id FROM works WHERE owner_id=? LIMIT 2", (hid,))]
+ex2 = post(host, "/inventory/export", {"work": two, "layout": "record", "paper": "Letter", "format": "pdf", "cover": "on",
+                                       "cover_title": "Two pieces", "field": ["title", "acquired"]})
+expect("several pieces: a cover, then one record page each; how it was got only when the owner ticks it",
+       (len(__import__("pypdf").PdfReader(io.BytesIO(ex2.data)).pages), "Jounieh" in extract.pdf_text(ex2.data) or one["id"] not in map(int, two)),
+       (3, True))
 
 print("\nALL PASS" if ok else "\nSOME CHECKS FAILED")
 sys.exit(0 if ok else 1)

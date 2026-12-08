@@ -30,7 +30,7 @@
 
   {% if artist %}<div class="record-artist"><a href="{{ url_for('artist_named', n=artist) }}">{{ artist }}</a><span>The artist</span></div>{% endif %}
 
-  <p class="record-dl"><a class="button quiet small-btn" href="{{ url_for('artwork_record_pdf', work_id=w.id) }}">Download as PDF</a></p>
+  <p class="record-dl"><a class="button quiet small-btn" href="{{ url_for('artwork_record_pdf', work_id=w.id) }}">Download as PDF</a>{% if is_owner %} <a class="button quiet small-btn" href="{{ url_for('export', work=w.id) }}">PDF with other pieces</a>{% endif %}</p>
 
   <footer class="record-foot"><span>{% if shared_on and not w.is_sample and not w.source %}Shared · {{ shared_on }}{% endif %}</span><span>{{ record_no }}</span></footer>
 
@@ -43,6 +43,38 @@
   </aside>
   {% endif %}
 </article>
+{% if about.artist or about.reading or is_owner %}
+<section class="dossier" id="dossier">
+  <p class="dossier-kicker">{% if is_owner %}{{ 'On this page for everyone' if w.about_public else 'Only you see this' }}{% else %}Written with LawHa's AI{% endif %}</p>
+  <h2 class="dossier-head">About this work</h2>
+  {% if about.artist or about.reading %}
+  {% set conf = {'high': 'fairly sure', 'medium': 'possibly', 'low': 'a guess'} %}
+  {% if about.artist %}<div class="dossier-part">
+    <h3>Who made it <span class="src">{{ 'from ' + ('you' if is_owner else 'the owner') if about.artist.evidence == 'owner' else 'AI guess · ' + conf.get(about.artist.confidence, 'a guess') }}</span></h3>
+    {% if about.artist.name %}<p class="serif">{{ about.artist.name }}</p>{% endif %}
+    {% if about.artist.why %}<p>{{ about.artist.why }}</p>{% endif %}
+  </div>{% endif %}
+  {% if about.about_artist %}<div class="dossier-part">
+    <h3>About the artist <span class="src">found online, each with its page</span></h3>
+    <ul>{% for x in about.about_artist %}<li>{{ x.text }} <a class="small" href="{{ x.source.url }}" target="_blank" rel="noopener nofollow">{{ x.source.title or 'source' }}</a></li>{% endfor %}</ul>
+  </div>{% endif %}
+  {% if about.reading %}<div class="dossier-part">
+    <h3>A reading of the work <span class="src">the AI's own reading{% if is_owner %}, from the photo, the details and your posts{% endif %}</span></h3>
+    <p class="serif">{{ about.reading }}</p>
+  </div>{% endif %}
+  {% if is_owner and about.to_check %}<div class="dossier-part"><h3>What would settle it <span class="src">only for you</span></h3><ul>{% for x in about.to_check %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+  {% if is_owner and about.documenting %}<div class="dossier-part"><h3>Keeping a good record <span class="src">only for you</span></h3><ul>{% for x in about.documenting %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+  <p class="small muted">Written by AI{% if w.about_at %} on {{ w.about_at[:10] }}{% endif %}. The details above come from {{ 'you' if is_owner else 'the owner' }}{% if w.paperwork_file and is_owner %} and your document{% endif %}; facts about the artist link to the page they came from, and anything without a page was left out. LawHa never says what a work is worth or whether it's authentic.</p>
+  {% elif is_owner %}
+  <p>LawHa's AI can write a short dossier on this work: who made it and how sure it is, a little about the artist with links to where each fact was found, and a reading of the work. It uses the photo, the details above and your posts about it, never your notes, where you got it, or your name.</p>
+  {% endif %}
+  {% if is_owner %}<div class="row dossier-actions">
+    <form method="post" action="{{ url_for('work_about', work_id=w.id) }}">{{ csrf() }}<input type="hidden" name="next" value="page"><button type="submit" class="{{ 'quiet ' if about.artist or about.reading }}small-btn" data-busy="Looking into it… (about half a minute)">{{ 'Write it again' if about.artist or about.reading else 'Write the dossier' }}</button></form>
+    {% if (about.artist or about.reading) and w.visibility == 'public' %}<form method="post" action="{{ url_for('work_about_show', work_id=w.id) }}">{{ csrf() }}<input type="hidden" name="action" value="{{ 'hide' if w.about_public else 'show' }}"><button type="submit" class="small-btn{{ ' quiet' if w.about_public }}">{{ 'Hide from this page' if w.about_public else 'Show on this page' }}</button></form>{% endif %}
+  </div>
+  {% if w.visibility != 'public' and (about.artist or about.reading) %}<p class="small muted">Share this work with everyone to show the dossier on its page.</p>{% endif %}{% endif %}
+</section>
+{% endif %}
 <section class="section work-posts" id="posts">
   <div class="section-head"><h2>Posts about this work</h2></div>
   {% if me and w.owner_id == me.id %}

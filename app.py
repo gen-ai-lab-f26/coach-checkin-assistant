@@ -543,7 +543,10 @@ def artwork(work_id):
         acquired = None
     shows = get_db().execute("SELECT s.id, s.title, s.venue, s.start_date FROM show_works sw JOIN shows s ON s.id=sw.show_id "
                              "WHERE sw.work_id=? AND s.visibility='public' ORDER BY s.start_date, s.id", (work_id,)).fetchall()
-    return render_template("artwork.html", w=w, owner=owner, facts=facts, line=facts_line({"facts": facts}),
+    about = json.loads(w["about"] or "{}") if (is_owner or (w["about_public"] and w["visibility"] == "public")) else {}
+    if not is_owner:
+        about = {k: v for k, v in about.items() if k not in ("to_check", "documenting")}   # advice for the owner only
+    return render_template("artwork.html", w=w, owner=owner, facts=facts, line=facts_line({"facts": facts}), about=about,
                            posts=posts, POST_KINDS=POST_KINDS, POST_MAX=POST_MAX, is_owner=is_owner,
                            acquired=acquired, shows=shows, record_no=record_number(w), shared_on=long_date(w["created"]))
 
@@ -1218,7 +1221,8 @@ def export():
     u, con = current_user(), get_db()
     works = arranged(con.execute("SELECT * FROM works WHERE owner_id=?", (u["id"],)).fetchall())
     if request.method == "GET":
-        return render_template("export.html", works=works, LAYOUTS=export_mod.LAYOUTS, PAPERS=export_mod.PAPERS,
+        pre = {int(x) for x in request.args.getlist("work") if x.isdigit()}
+        return render_template("export.html", works=works, LAYOUTS=export_mod.LAYOUTS, PAPERS=export_mod.PAPERS, pre=pre,
                                FIELDS=export_mod.FIELDS, DEFAULT_FIELDS=export_mod.DEFAULT_FIELDS,
                                today=datetime.date.today().strftime("%B %Y"))
     f = request.form
@@ -1235,7 +1239,9 @@ def export():
     for w in picked:
         facts = {k: v["value"] for k, v in work_facts(w).items()}
         photo = w["photo_file"] and db.UPLOADS / w["photo_file"]
-        items.append({"facts": facts, "photo": photo if photo and photo.exists() else None, "summary": work_summary(w)})
+        items.append({"facts": facts, "photo": photo if photo and photo.exists() else None, "summary": work_summary(w),
+                      "intro": f"A work by {facts['artist'] or 'an artist not named yet'}, from {display_name(u).rstrip('.')}'s collection.",
+                      "foot_left": f"Made · {long_date(datetime.date.today().isoformat())}", "foot_right": record_number(w)})
     name = re.sub(r"[^A-Za-z0-9]+", "-", opts["cover_title"] or "my-collection").strip("-").lower() or "my-collection"
     if f.get("format") == "csv":
         return send_file(io.BytesIO(export_mod.build_csv(items, opts)), mimetype="text/csv",
@@ -1448,13 +1454,29 @@ def work_about(work_id):
     details = {n: v["value"] for n, v in work_facts(w).items() if v["value"] and n != "acquired"}
     f = w["photo_scan"] or w["photo_file"]
     photo = small_data_url((db.UPLOADS / f).read_bytes()) if f else ""
-    about = extract.about_work(details, photo)
+    posts = [r["body"] for r in get_db().execute("SELECT body FROM posts WHERE work_id=? AND user_id=? AND body<>'' "
+                                                   "ORDER BY id DESC LIMIT 5", (w["id"], w["owner_id"]))]
+    about = extract.about_work(details, photo, posts=posts)
     if about.get("note"):
         flash(about["note"])
-    else:
-        get_db().execute("UPDATE works SET about=?, about_at=CURRENT_TIMESTAMP WHERE id=?", (json.dumps(about), w["id"]))
+    else:     # a new write-up starts private again, until the owner has read it and chooses to show it
+        get_db().execute("UPDATE works SET about=?, about_at=CURRENT_TIMESTAMP, about_public=0 WHERE id=?", (json.dumps(about), w["id"]))
         get_db().commit()
+    if request.form.get("next") == "page":
+        return redirect(url_for("artwork", work_id=w["id"]) + "#dossier")
     return redirect(url_for("work_form", work_id=w["id"]) + "#about")
+
+
+@server.post("/inventory/<int:work_id>/about/show")
+@login_required
+def work_about_show(work_id):
+    """The owner shows the mini dossier on the work's page, or hides it again."""
+    w = own_work(work_id)
+    on = request.form.get("action") == "show" and w["about"] not in (None, "", "{}")
+    get_db().execute("UPDATE works SET about_public=? WHERE id=?", (1 if on else 0, w["id"]))
+    get_db().commit()
+    flash("The dossier is on this work's page for everyone who can see it." if on else "The dossier is only for you again.")
+    return redirect(url_for("artwork", work_id=w["id"]) + "#dossier")
 
 
 @server.post("/inventory/<int:work_id>/delete")
