@@ -1,4 +1,6 @@
-// LawHa's opening card: a frame draws itself, the name appears with a one-line label.
+// LawHa's loading screen: a picture swings onto a nail, then the name and a one-line label.
+// It stays up while the page, its photos and the font load in, then fades away:
+// at least 2.2 s (so the little animation finishes), at most 8 s (so it can never get stuck).
 // Shown once per visit (per browser tab session). Tap or press any key to skip.
 // Made by this script, so if scripts are off there is simply no opening card.
 (function () {
@@ -24,7 +26,15 @@
     document.body.appendChild(el);
     el.addEventListener("click", go);
     document.addEventListener("keydown", go, { once: true });
-    setTimeout(go, calm ? 1400 : 2600);
+    var minDone = false, loaded = false;
+    function maybe() { if (minDone && loaded) go(); }
+    setTimeout(function () { minDone = true; maybe(); }, calm ? 800 : 2200);
+    function ready() {
+      var fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+      fonts.then(function () { loaded = true; maybe(); }, function () { loaded = true; maybe(); });
+    }
+    if (document.readyState === "complete") ready(); else window.addEventListener("load", ready);
+    setTimeout(go, 8000);
   }
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
 })();
