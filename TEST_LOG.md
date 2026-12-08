@@ -56,8 +56,8 @@ Rules: give them only the temporary link and one sentence ("Sign up as a collect
 | Tester (role, not name) | Date | What they tried | Where they got stuck | Rated For You picks "I'd look at this" (of 6) | What we changed |
 |---|---|---|---|---|---|
 | T1: friend, 22, collector in LA, not family | [TO RUN] | | | | |
-| T2: Safi's father, longtime collector, family | [TO RUN] | | | | |
-| T3: another friend, not family | [TO RUN] | | | | |
+| T2: Safi’s father, longtime collector | Dec 7 | Added a Jamil Molaeb painting from a series | LawHa left details blank, and series and print numbers were hard to enter | No rating recorded | Added labeled AI suggestions and fields for series and print numbers |
+| T3: Friend, outside tester | Date unconfirmed | Participation confirmed; individual task unconfirmed | Individual observation unconfirmed | No rating recorded | No fix attributed to this session |
 
 ## 4. Real failures, and the fixes
 
