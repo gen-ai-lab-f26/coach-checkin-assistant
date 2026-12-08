@@ -512,9 +512,30 @@ def artwork(work_id):
     facts = work_facts(w)
     if w["visibility"] != "public" and not (current_user() and w["owner_id"] == current_user()["id"]):
         facts.pop("acquired", None)     # seen through someone's Inventory: the basics only
-    posts = work_posts(work_id) if (w["visibility"] == "public" or (current_user() and w["owner_id"] == current_user()["id"])) else []
+    is_owner = bool(current_user() and w["owner_id"] == current_user()["id"])
+    posts = work_posts(work_id) if (w["visibility"] == "public" or is_owner) else []
+    # the page reads like a printed record: how it was got is the owner's alone, never on the public record
+    acquired = facts.pop("acquired", None)
+    if not is_owner:
+        acquired = None
+    shows = get_db().execute("SELECT s.id, s.title, s.venue, s.start_date FROM show_works sw JOIN shows s ON s.id=sw.show_id "
+                             "WHERE sw.work_id=? AND s.visibility='public' ORDER BY s.start_date, s.id", (work_id,)).fetchall()
     return render_template("artwork.html", w=w, owner=owner, facts=facts, line=facts_line({"facts": facts}),
-                           posts=posts, POST_KINDS=POST_KINDS, POST_MAX=POST_MAX)
+                           posts=posts, POST_KINDS=POST_KINDS, POST_MAX=POST_MAX, is_owner=is_owner,
+                           acquired=acquired, shows=shows, record_no=record_number(w), shared_on=long_date(w["created"]))
+
+
+def record_number(w) -> str:
+    """LawHa's own number for a work's page, like the number on a printed card: LAWHA · 2026 · 0007."""
+    return f"LAWHA · {(w['created'] or '')[:4] or '----'} · {w['id']:04d}"
+
+
+def long_date(stamp: str) -> str:
+    try:
+        d = datetime.datetime.strptime((stamp or "")[:10], "%Y-%m-%d")
+    except ValueError:
+        return ""
+    return f"{d.day} {d.strftime('%B %Y')}".upper()
 
 
 def sync_artists(con):

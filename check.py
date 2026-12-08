@@ -624,6 +624,12 @@ expect("grids get a lighter copy; the full photo stays for zooming", (full.statu
 expect("odd sizes are ignored (the full photo is sent)", anon.get(f"/media/work/{pub}/photo?w=123").data, full.data)
 apg = anon.get(f"/artworks/{pub}").get_data(as_text=True)
 expect("a work's page has 'see it up close' with the full photo", 'data-zoom="/media/work/' in apg and "zoom.js" in apg)
+con.execute("UPDATE works SET acquired='Bought from the artist in Jounieh, 2019' WHERE id=?", (pub,)); con.commit()
+apg = anon.get(f"/artworks/{pub}").get_data(as_text=True)
+opg = host.get(f"/artworks/{pub}").get_data(as_text=True)
+expect("a work's page reads like a printed record with LawHa's own number, and how it was got is only for the owner",
+       ("Artwork record" in apg, f"LAWHA · " in apg and f"{pub:04d}" in apg, "Jounieh" in apg, "certif" in apg.lower(),
+        "Jounieh" in opg and "Only you see this" in opg, "Only you see this" in apg), (True, True, False, False, True, False))
 con.execute("UPDATE works SET medium='Oil on canvas' WHERE id=?", (pub,)); con.execute("UPDATE works SET medium='Oil on secret board' WHERE id=?", (wid,)); con.commit()
 sr = {(x["kind"], x["label"]) for x in sug(gallery, "oil")}
 page = gallery.get("/social/search?q=oil").get_data(as_text=True)

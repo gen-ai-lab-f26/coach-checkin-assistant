@@ -1,30 +1,46 @@
 {% extends "base.html" %}{% from "_macros.html" import csrf with context %}
 {% block title %}{{ w.title or 'Untitled' }} · LawHa{% endblock %}
 {% block content %}
-<div class="two">
-  <div class="panel" style="padding:28px">
+{% set artist = facts.artist.value if facts.artist else '' %}
+{% set src_note = {'paperwork':'from paperwork','memory':'from memory'} %}
+<article class="record">
+  <p class="record-mark">LawHa <span lang="ar" dir="rtl">لوحة</span></p>
+  <h1 class="record-head">Artwork record</h1>
+  <p class="record-ar" lang="ar" dir="rtl">سجل العمل</p>
+  <p class="record-intro">{% if w.is_sample %}A sample work, to show how LawHa looks.{% elif w.source %}From a museum's open collection, which anyone may use{% if artist %}: a work by <em>{{ artist }}</em>{% endif %}.{% else %}A work {% if artist %}by <em>{{ artist }}</em>{% else %}by an artist not named yet{% endif %}{% if owner %}, shared on LawHa by {{ display_name(owner) | trim('.') }}{% endif %}.{% endif %}</p>
+
+  <div class="record-photo">
     {% set src = work_img(w, size=2400) %}
     {% if src %}<button type="button" class="zoomable" data-zoom="{{ work_img(w, size=None) }}" aria-label="See {{ w.title or 'this work' }} up close"><img src="{{ src }}" alt="{{ w.title }}" onerror="this.outerHTML='<div class=noimg style=height:420px>Image unavailable offline</div>'"></button>
-    <p class="small muted" style="margin:8px 0 0">Tap the photo to see it up close.</p>{% else %}<div class="noimg" style="height:420px">No photo yet</div>{% endif %}
+    {% else %}<div class="noimg" style="height:420px">No photo yet</div>{% endif %}
   </div>
-  <div>
-    <p class="kicker">{% if w.is_sample %}Sample work{% elif w.source %}From a museum's open collection{% else %}{{ 'Shared by ' + display_name(owner) if owner else 'Artwork' }}{% endif %}</p>
-    <h1>{{ w.title or 'Untitled' }}</h1>
-    <p class="facts-line">{{ line }}</p>
-    {% if w.description %}<p class="label-text">{{ w.description }}</p>{% endif %}
-    <table class="small" style="margin-top:24px">
-      {% for k, f in facts.items() %}{% if f.value %}
-      <tr><th>{{ FIELD_LABELS[k] }}</th><td>{% if k == 'artist' %}<a href="{{ url_for('artist_named', n=f.value) }}">{{ f.value }}</a>{% else %}{{ f.value }}{% endif %}</td><td class="muted">{{ '' if w.source else {'paperwork':'from paperwork','memory':'from memory'}.get(f.source, '') if not w.is_sample else '' }}</td></tr>
-      {% endif %}{% endfor %}
-    </table>
-    {% if w.source %}<div class="panel museum-credit" style="margin-top:20px">
-      <p class="small" style="margin:0">{{ w.credit }}</p>
-      <p class="small muted" style="margin:6px 0 0">This work isn't owned by a LawHa member. It's shared from the museum's open collection, which anyone may use. <a href="{{ w.source_url }}" rel="noopener nofollow" target="_blank">See it on the museum's site</a></p>
-    </div>{% endif %}
+  {% if src %}<p class="record-hint">Tap the photo to see it up close.</p>{% endif %}
+
+  <dl class="record-label">
+    <dt>Title</dt><dd class="t">{% if w.title %}“{{ w.title }}”{% else %}Untitled{% endif %}</dd>
+    {% for k, f in facts.items() %}{% if f.value and k != 'title' %}
+    <dt>{{ {'year': 'Year', 'edition': 'Edition'}.get(k, FIELD_LABELS[k]) }}</dt>
+    <dd>{% if k == 'artist' %}<a href="{{ url_for('artist_named', n=f.value) }}">{{ f.value }}</a>{% else %}{{ f.value }}{% endif %}{% if not w.is_sample and not w.source and src_note.get(f.source) %} <span class="src">{{ src_note[f.source] }}</span>{% endif %}</dd>
+    {% endif %}{% endfor %}
+  </dl>
+
+  {% if w.source %}<p class="record-shown small">{{ w.credit }}<br><span class="muted">This work isn't owned by a LawHa member.</span> <a href="{{ w.source_url }}" rel="noopener nofollow" target="_blank">See it on the museum's site</a></p>{% endif %}
+  {% if shows %}<p class="record-shown">Shown in {% for s in shows %}<a href="{{ url_for('show_public', show_id=s.id) }}"><em>{{ s.title }}</em></a>{% if s.venue %}, {{ s.venue }}{% endif %}{% if s.start_date %} / {{ s.start_date[:4] }}{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+  {% if w.description %}<p class="record-text">{{ w.description }}</p>{% endif %}
+
+  {% if artist %}<div class="record-artist"><a href="{{ url_for('artist_named', n=artist) }}">{{ artist }}</a><span>The artist</span></div>{% endif %}
+
+  <footer class="record-foot"><span>{% if shared_on and not w.is_sample and not w.source %}Shared · {{ shared_on }}{% endif %}</span><span>{{ record_no }}</span></footer>
+
+  {% if is_owner %}
+  <aside class="record-private">
+    <p class="kicker">Only you see this</p>
+    <p><strong>Where and when you got it:</strong> {{ acquired.value if acquired and acquired.value else 'Not filled in' }}</p>
     {% if w.paperwork_file %}<p><span class="badge">Has paperwork</span></p>{% endif %}
-    {% if me and w.owner_id == me.id %}<p><a class="button quiet" href="{{ url_for('work_form', work_id=w.id) }}">Edit</a></p>{% endif %}
-  </div>
-</div>
+    <p><a class="button quiet" href="{{ url_for('work_form', work_id=w.id) }}">Edit</a></p>
+  </aside>
+  {% endif %}
+</article>
 <section class="section work-posts" id="posts">
   <div class="section-head"><h2>Posts about this work</h2></div>
   {% if me and w.owner_id == me.id %}
