@@ -52,8 +52,8 @@ A young collector stumbles on upcoming artists and works that fit their taste, a
 
 ## 6. What one run costs
 
-- **Cost per run:** `$[TO MEASURE]` per show. [GUESS] about $0.31 per show of 12 works with paperwork photos, regenerated twice.
-- **How you measured it:** [TO RUN: `python cost_check.py sample_collection.json --tier cheap --runs 10`, then compare the OpenRouter credit before and after.]
+- **Cost per run:** The Dec 7 baseline comparison cost approximately $0.0008 total for two GPT-4o-mini drafts on four sample works. The log records a combined charge. A separate cost for one LawHa run is still pending.
+- **How you measured it:** On Dec 7, we ran `real_checks.py` using GPT-4o-mini on the same four sample artworks for both the plain chatbot and LawHa. The test log records approximately $0.0008 for the two drafts combined. It does not report a separate charge for the LawHa draft.
 - **Estimate behind the guess** (Claude Sonnet at $2 per million input tokens and $10 per million output tokens, checked Dec 3):
 
 | Item | Per show | 50 users × 2 shows = 100 shows |
