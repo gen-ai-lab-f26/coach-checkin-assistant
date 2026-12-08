@@ -500,31 +500,24 @@ _photo_jobs, _photo_lock = set(), threading.Lock()
 
 
 def artist_photo_job(a, has_works):
-    """What to look up for an artist with no picture: their portrait, and a stand-in only when
-    there are no shared works to show instead. None when there's nothing to do."""
+    """What to look up for an artist with no picture: their portrait, and one of their own works
+    only when there are no shared works on LawHa to show instead. None when there's nothing to do."""
     if a["image_url"] or a["photo_file"] or a["is_sample"] or a["photo_checked"] in ("done", "removed"):
         return None
     if os.environ.get("MOCK") == "1" or os.environ.get("LAWHA_ARTIST_PHOTOS", "1") == "0":
         return None
     if a["photo_checked"] == "no-portrait":
-        return None if has_works else "standin"
-    return "both" if not has_works else "portrait"
+        return None if has_works else "all"
+    return "portrait" if has_works else "all"
 
 
 def find_artist_photo(artist_id, name, job, fetch=None):
     """Looks up and saves a picture. Runs in the background so pages never wait for other sites."""
     fetch = fetch or artist_photos._get
-    found = None
-    if job in ("both", "portrait"):
-        try:
-            found = artist_photos.find_portrait(name, fetch)
-        except Exception:
-            found = None
-    if not found and job in ("both", "standin"):
-        try:
-            found = artist_photos.find_standin(artist_id, fetch)
-        except Exception:
-            found = None
+    try:
+        found = artist_photos.find_picture(name, fetch, want_works=(job == "all"))
+    except Exception:
+        found = None
     fname = ""
     if found:
         try:
@@ -569,13 +562,13 @@ def start_artist_photos(rows, limit=3):
 
 
 def artist_picture(a, first_work=None):
-    """The picture for an artist: their own, a public-domain portrait, one of their shared works,
-    and only then a labelled stand-in."""
+    """The picture for an artist: their own, their portrait from the web, one of their works shared
+    on LawHa, and only then one of their works from the web."""
     if a["image_url"]:
         return {"src": a["image_url"]}
     photo = {"src": url_for("artist_media", artist_id=a["id"]), "credit": a["photo_credit"],
-             "link": a["photo_link"], "standin": a["photo_kind"] == "standin"} if a["photo_file"] else None
-    if photo and not photo["standin"]:
+             "link": a["photo_link"], "kind": a["photo_kind"]} if a["photo_file"] else None
+    if photo and photo["kind"] == "portrait":
         return photo
     if first_work:
         return {"src": work_img(first_work, size=800), "work": True}

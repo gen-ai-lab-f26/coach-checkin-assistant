@@ -50,7 +50,7 @@
   {% else %}
     <header><span class="avatar">✦</span><div><strong>An artist to know</strong></div></header>
     <a class="artist-row" href="{{ url_for('artist', artist_id=e.a.id) }}">{% if e.img %}<img src="{{ e.img }}" alt="" loading="lazy" onerror="this.style.display='none'">{% endif %}
-      <div><strong class="serif">{{ e.a.name }}</strong><div class="small muted">{{ e.a.location }}{% if e.pic and e.pic.standin %}{{ ' · ' if e.a.location }}Stand-in picture, not the artist{% endif %}</div>{% if e.a.bio %}<p class="small" style="margin:6px 0 0">{{ e.a.bio[:160] }}{{ '…' if e.a.bio|length > 160 }}</p>{% endif %}</div></a>
+      <div><strong class="serif">{{ e.a.name }}</strong><div class="small muted">{{ e.a.location }}</div>{% if e.a.bio %}<p class="small" style="margin:6px 0 0">{{ e.a.bio[:160] }}{{ '…' if e.a.bio|length > 160 }}</p>{% endif %}</div></a>
   {% endif %}
   {% if e.why %}<p class="why small">Why you're seeing this: {{ e.why }}</p>{% endif %}
 </article>

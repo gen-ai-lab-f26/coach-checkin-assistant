@@ -777,13 +777,15 @@ ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")
 expect(".gitignore keeps .env, private/ (database and photos), exports/ and photos out of the repo",
        all(p in ignored for p in [".env", "private/", "exports/", "*.jpg", "*.heic"]))
 
-# ---------- artist pages: public-domain pictures (no real web calls) ----------
+# ---------- artist pages: their face or one of their works, free to show (no real web calls) ----------
 import artist_photos  # noqa: E402
 _buf = io.BytesIO(); Image.new("RGB", (60, 80), (120, 90, 60)).save(_buf, "JPEG"); FAKE_JPG = _buf.getvalue()
 
 
-def fake_web(people=None, licence="Public domain", standins=True):
+def fake_web(people=None, licences=None, works=(), aic=()):
+    """people: (qid, name, P31s, jobs, portrait file). licences: file -> licence (default public domain)."""
     people = people if people is not None else [("Q1", "Test Painter", ["Q5"], ["Q1028181"], "Test.jpg")]
+    licences = licences or {}
     asked = []
 
     def fetch(url):
@@ -791,43 +793,60 @@ def fake_web(people=None, licence="Public domain", standins=True):
         if "wbsearchentities" in url:
             return json.dumps({"search": [{"id": p[0]} for p in people]}).encode()
         if "wbgetentities" in url:
-            ents = {p[0]: {"labels": {"en": {"value": p[1]}}, "claims": {
+            ents = {p[0]: {"id": p[0], "labels": {"en": {"value": p[1]}}, "claims": {
                 "P31": [{"mainsnak": {"datavalue": {"value": {"id": x}}}} for x in p[2]],
                 "P106": [{"mainsnak": {"datavalue": {"value": {"id": x}}}} for x in p[3]],
                 "P18": [{"mainsnak": {"datavalue": {"value": p[4]}}}] if p[4] else []}} for p in people}
             return json.dumps({"entities": ents}).encode()
+        if "query.wikidata.org" in url:
+            return json.dumps({"results": {"bindings": [{"workLabel": {"value": t}, "img": {
+                "value": "http://commons.wikimedia.org/wiki/Special:FilePath/" + urllib.parse.quote(f)}} for t, f in works]}}).encode()
         if "commons.wikimedia.org" in url:
-            return json.dumps({"query": {"pages": {"1": {"imageinfo": [{
-                "thumburl": "https://upload.wikimedia.org/x/Test.jpg", "descriptionurl": "https://commons.wikimedia.org/wiki/File:Test.jpg",
-                "extmetadata": {"LicenseShortName": {"value": licence}, "Artist": {"value": "<a href='x'>A. Photographer</a>"}}}]}}}}).encode()
+            titles = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["titles"][0].split("|")
+            return json.dumps({"query": {"pages": {str(i): {"title": t, "imageinfo": [{
+                "thumburl": "https://upload.wikimedia.org/x/" + str(i) + ".jpg", "descriptionurl": "https://commons.wikimedia.org/wiki/" + t,
+                "extmetadata": {"LicenseShortName": {"value": licences.get(t[5:], "Public domain")},
+                                "Artist": {"value": "<a href='x'>A. Photographer</a>"}}}]} for i, t in enumerate(titles)}}}).encode()
         if "api.artic.edu" in url:
-            return json.dumps({"data": [{"id": 27992, "title": "The Artist's Studio", "artist_title": "Old Master",
-                                         "date_display": "1870", "image_id": "2d484387-2509-5e8e-2c43-22f9981972eb",
-                                         "is_public_domain": True}] if standins else []}).encode()
+            return json.dumps({"data": [{"id": 27992, "title": t, "artist_title": who, "date_display": "1870",
+                                         "image_id": "2d484387-2509-5e8e-2c43-22f9981972eb", "is_public_domain": True} for t, who in aic]}).encode()
         if url.endswith(".jpg"):
             return FAKE_JPG
         raise AssertionError("unexpected " + url)
     return fetch, asked
 
 
+import urllib.parse  # noqa: E402
 f, asked = fake_web()
-got = artist_photos.find_portrait("Test Painter", f)
-expect("a public-domain photo of the exact artist is found, with the photographer credited",
+got = artist_photos.find_picture("Test Painter", f)
+expect("the artist's own face comes first, with the photographer and licence named",
        bool(got) and got["kind"] == "portrait" and "A. Photographer" in got["credit"] and "Public domain" in got["credit"])
-expect("only the artist's name is sent to look them up", all("Test+Painter" in u or "Test%20Painter" in u or "wbsearch" not in u for u in asked))
-f, _ = fake_web(licence="CC BY-SA 4.0")
-expect("photos that aren't public domain or CC0 are skipped", artist_photos.find_portrait("Test Painter", f), None)
+expect("only the artist's name is sent to look them up",
+       all("Test+Painter" in u or "Test%20Painter" in u for u in asked if "wbsearch" in u) and not any("uncle" in u for u in asked))
+f, _ = fake_web(licences={"Test.jpg": "CC BY-SA 4.0"})
+expect("Creative Commons attribution licences are fine, with the licence in the credit",
+       "CC BY-SA 4.0" in (artist_photos.find_picture("Test Painter", f) or {}).get("credit", ""))
+for lic in ("CC BY-NC 2.0", "CC BY-ND 4.0", "CC BY-NC-SA 3.0", "All rights reserved", ""):
+    expect(f"licence '{lic}' is not used", artist_photos.free_to_show(lic), False)
+f, _ = fake_web(people=[("Q1", "Test Painter", ["Q5"], ["Q1028181"], "")],
+                works=[("Blue Garden", "Blue garden.jpg")], licences={"Blue garden.jpg": "CC BY 4.0"})
+got = artist_photos.find_picture("Test Painter", f)
+expect("no portrait: one of their own works instead, named and credited",
+       bool(got) and got["kind"] == "artwork" and "“Blue Garden” by Test Painter" in got["credit"] and "CC BY 4.0" in got["credit"])
+expect("...but not when LawHa already shows one of their works", artist_photos.find_picture("Test Painter", f, want_works=False), None)
+f, _ = fake_web(people=[("Q1", "Test Painter", ["Q5"], ["Q1028181"], "")], works=[("Blue Garden", "Blue garden.jpg")],
+                licences={"Blue garden.jpg": "CC BY-NC 4.0"}, aic=[("Harbor", "Someone Else"), ("Wheat Field", "Test Painter")])
+got = artist_photos.find_picture("Test Painter", f)
+expect("then a public-domain work by exactly that artist at the Art Institute of Chicago",
+       bool(got) and "“Wheat Field” by Test Painter" in got["credit"] and "Art Institute of Chicago" in got["credit"])
+f, _ = fake_web(people=[], aic=[("Harbor", "Someone Else")])
+expect("nothing relevant: no picture at all, never someone else's", artist_photos.find_picture("Test Painter", f), None)
 f, _ = fake_web(people=[("Q1", "Test Painter", ["Q5"], ["Q82955"], "Test.jpg")])
-expect("a person with the same name who isn't an artist is skipped", artist_photos.find_portrait("Test Painter", f), None)
+expect("a person with the same name who isn't an artist is skipped", artist_photos.find_picture("Test Painter", f), None)
 f, _ = fake_web(people=[("Q1", "Test Painter", ["Q5"], ["Q1028181"], "A.jpg"), ("Q2", "Test Painter", ["Q5"], ["Q483501"], "B.jpg")])
-expect("two artists with the same name: no picture rather than maybe the wrong person", artist_photos.find_portrait("Test Painter", f), None)
+expect("two artists with the same name: no picture rather than maybe the wrong person", artist_photos.find_picture("Test Painter", f), None)
 f, _ = fake_web(people=[("Q1", "Test Painterly", ["Q5"], ["Q1028181"], "A.jpg")])
-expect("names must match exactly", artist_photos.find_portrait("Test Painter", f), None)
-f, _ = fake_web()
-st = artist_photos.find_standin(3, f)
-expect("the stand-in is a public-domain artwork, credited to the Art Institute of Chicago",
-       bool(st) and st["kind"] == "standin" and "Art Institute of Chicago, public domain" in st["credit"]
-       and st["url"].startswith("https://www.artic.edu/iiif/2/"))
+expect("names must match exactly", artist_photos.find_picture("Test Painter", f), None)
 
 con = lawha_db.connect(os.environ["LAWHA_DB"])
 uid0 = con.execute("SELECT id FROM users ORDER BY id LIMIT 1").fetchone()[0]
@@ -836,25 +855,23 @@ con.commit()
 a = con.execute("SELECT * FROM artists WHERE id=?", (aid,)).fetchone()
 expect("no web lookups in practice mode (checks never go online)", lawha.artist_photo_job(a, False), None)
 os.environ["MOCK"] = "0"
-expect("an artist with no picture and no shared works gets a portrait or a stand-in", lawha.artist_photo_job(a, False), "both")
-expect("with shared works, only a real portrait is looked for (their work is the picture otherwise)", lawha.artist_photo_job(a, True), "portrait")
+expect("an artist with no picture and no shared works: their face or one of their works", lawha.artist_photo_job(a, False), "all")
+expect("with works shared on LawHa, only their face is looked for", lawha.artist_photo_job(a, True), "portrait")
 os.environ["MOCK"] = "1"
 f, _ = fake_web(people=[])
-lawha.find_artist_photo(aid, "Nobody Online", "both", fetch=f)
+lawha.find_artist_photo(aid, "Nobody Online", "all", fetch=f)
 a = con.execute("SELECT * FROM artists WHERE id=?", (aid,)).fetchone()
-expect("no portrait found: a stand-in is saved in LawHa's own files", a["photo_kind"] == "standin" and (lawha_db.UPLOADS / a["photo_file"]).exists())
-page = anon.get(f"/artists/{aid}").get_data(as_text=True)
-expect("the artist page labels the stand-in so nobody takes it for the artist, and links its source",
-       "Stand-in picture, not Nobody Online" in page and "https://www.artic.edu/artworks/27992" in page)
-expect("the picture is served from LawHa itself", anon.get(f"/media/artist/{aid}").status_code, 200)
-expect("the artists list says it's a stand-in too", "Stand-in picture, not the artist" in anon.get("/artists?q=Nobody").get_data(as_text=True))
+expect("nothing found: no picture, and LawHa doesn't keep asking", a["photo_file"] == "" and a["photo_checked"] == "done")
 pid = con.execute("INSERT INTO artists (name, user_id) VALUES ('Test Painter', ?)", (uid0,)).lastrowid
 con.commit()
-f, _ = fake_web()
-lawha.find_artist_photo(pid, "Test Painter", "both", fetch=f)
+f, _ = fake_web(people=[("Q1", "Test Painter", ["Q5"], ["Q1028181"], "")], works=[("Blue Garden", "Blue garden.jpg")])
+lawha.find_artist_photo(pid, "Test Painter", "all", fetch=f)
+a = con.execute("SELECT * FROM artists WHERE id=?", (pid,)).fetchone()
+expect("the picture is saved in LawHa's own files", a["photo_kind"] == "artwork" and (lawha_db.UPLOADS / a["photo_file"]).exists())
 page = anon.get(f"/artists/{pid}").get_data(as_text=True)
-expect("a real portrait shows with its credit and no stand-in label",
-       "Portrait of Test Painter" in page and "A. Photographer" in page and "Stand-in" not in page)
+expect("the artist page shows their work with its title, credit and source link",
+       "A work by Test Painter" in page and "“Blue Garden” by Test Painter" in page and "https://commons.wikimedia.org/wiki/File:Blue garden.jpg" in page)
+expect("the picture is served from LawHa itself", anon.get(f"/media/artist/{pid}").status_code, 200)
 expect("only the artist themselves can remove the picture", post(anon, f"/artists/{pid}/photo/remove").status_code, 302)
 other = client()
 post(other, "/login", {"email": "gallery@example.com", "password": "another-long-password"})
