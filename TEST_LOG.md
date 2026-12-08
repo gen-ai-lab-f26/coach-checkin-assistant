@@ -112,6 +112,14 @@ Rules: give them only the temporary link and one sentence ("Sign up as a collect
 - **What we built:** Arrange (order, Small/Wide/Tall/Big tiles, background colour, whole work or filled tile) and a member page that shows shared works that way; posts with a photo and a label on a work's page; artist pages made from shared works only (a private work never creates one), with "This is me", which is noted but not handed over until confirmed; AI summaries that keep only sentences whose names and numbers appear in what the person shared (a member's own summary stays private until they show it); Export to PDF (one, two or four per page, A4 or Letter, cover page, chosen details, optional summary) or a spreadsheet, with only confirmed facts.
 - **How we checked:** 25 more checks (171 in all, all pass), including a made-up school and year and a price sentence dropped from a summary, an unconfirmed AI guess kept out of an export, a bad background colour refused, posts and their photos hidden when a work goes private, and nobody exporting or arranging someone else's works. Phone screenshots and a sample PDF with a stand-in AI.
 
+**I. Real-user beta (Dec 7).**
+- **Who tested:** friends and Safi's dad, plus two testers who tried to connect with each other. [TO CONFIRM: how many people]
+- **What they did:** added works from photos and scans, tried series and numbered prints, browsed their collection, tried to connect.
+- **What broke:** plain photos didn't look good enough to share; series and numbered prints were hard to add; the AI filled in nothing for a Jamil Molaeb painting (part of a series) while Claude found a lot; two testers couldn't connect (see H).
+- **What we changed:** the AI now fills every blank field with a first guess, marked as an estimate until the owner confirms; dropdowns with an "Other" option; a photo editor; sharper photos; a speed fix; a loading screen.
+- **How we checked:** 213 automated checks, all pass at last run. [TO ADD: real-model test results]
+- **Still open:** artist pictures are missing for five of the artists.
+
 ## 5. Known limits
 
 - The For You picks have not yet been rated by a real collector. That is our riskiest assumption (see INTENT.md).
