@@ -7,6 +7,7 @@
 </div>
 {% if m.bio %}<p class="lede" style="margin-top:14px">{{ m.bio }}</p>{% endif %}
 {% if summary %}<div class="ai-summary"><p class="serif" style="margin:0">{{ summary }}</p><p class="small muted" style="margin:4px 0 0">Summary written by LawHa's AI from what {{ m.name }} shares here.</p></div>{% endif %}
+{% if story %}<div class="ai-summary story"><p class="kicker" style="margin:0 0 4px">The story of the collection</p><p class="serif" style="margin:0">{{ story }}</p><p class="small muted" style="margin:4px 0 0">Written by LawHa's AI from the works {{ m.name }} shares and what they wrote about them. The parts that read into it are guesses.</p></div>{% endif %}
 {% if mine %}
 <div class="panel" style="margin:14px 0">
   {% if m.summary and not m.summary_public %}<p class="small muted" style="margin-top:0">Only you can see this draft:</p><p class="serif">{{ m.summary }}</p>{% endif %}

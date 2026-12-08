@@ -163,7 +163,9 @@ NEW_COLUMNS = {"users": {"taste": "TEXT DEFAULT ''",
                          # an AI-written summary of the member, shown only once they choose to
                          "summary": "TEXT DEFAULT ''", "summary_public": "INTEGER DEFAULT 0", "summary_at": "TEXT",
                          # the private Inventory: how it's sorted, grouped and shown, and whether it's on their page
-                         "inventory_look": "TEXT DEFAULT '{}'", "inventory_public": "INTEGER DEFAULT 0"},
+                         "inventory_look": "TEXT DEFAULT '{}'", "inventory_public": "INTEGER DEFAULT 0",
+                         # the story of their collection, written by the AI from the works they share
+                         "story": "TEXT DEFAULT ''", "story_public": "INTEGER DEFAULT 0", "story_at": "TEXT"},
                "artists": {"audience": "TEXT DEFAULT ''",
                            # an AI-written summary from the works members shared (or the artist's own)
                            "summary": "TEXT DEFAULT ''", "summary_at": "TEXT",
@@ -171,7 +173,9 @@ NEW_COLUMNS = {"users": {"taste": "TEXT DEFAULT ''",
                            # labelled stand-in artwork (artist_photos.py), with its credit and link
                            "photo_file": "TEXT DEFAULT ''", "photo_kind": "TEXT DEFAULT ''",
                            "photo_credit": "TEXT DEFAULT ''", "photo_link": "TEXT DEFAULT ''",
-                           "photo_checked": "TEXT DEFAULT ''"},
+                           "photo_checked": "TEXT DEFAULT ''",
+                           # 'museum' for artists added with works from museums' open collections
+                           "source": "TEXT DEFAULT ''"},
                # Dec 7: series and numbered prints, AI first guesses (kept apart from the owner's
                # facts), and the uncropped photo when LawHa crops to the artwork.
                "works": {"series": "TEXT DEFAULT ''", "edition": "TEXT DEFAULT ''",
@@ -186,7 +190,11 @@ NEW_COLUMNS = {"users": {"taste": "TEXT DEFAULT ''",
                          # the owner's layout of their collection: tile size and place
                          "tile": "TEXT DEFAULT 'small'", "position": "INTEGER",
                          # the owner's own order in their Inventory list
-                         "inv_position": "INTEGER"}}
+                         "inv_position": "INTEGER",
+                         # works from museums' open collections (public_art.py): which museum,
+                         # its id there, the museum's page, and the credit line
+                         "source": "TEXT DEFAULT ''", "source_id": "TEXT DEFAULT ''",
+                         "source_url": "TEXT DEFAULT ''", "credit": "TEXT DEFAULT ''"}}
 
 
 def connect(path=None) -> sqlite3.Connection:

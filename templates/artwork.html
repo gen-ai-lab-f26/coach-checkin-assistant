@@ -8,15 +8,19 @@
     <p class="small muted" style="margin:8px 0 0">Tap the photo to see it up close.</p>{% else %}<div class="noimg" style="height:420px">No photo yet</div>{% endif %}
   </div>
   <div>
-    <p class="kicker">{% if w.is_sample %}Sample work{% else %}{{ 'Shared by ' + display_name(owner) if owner else 'Artwork' }}{% endif %}</p>
+    <p class="kicker">{% if w.is_sample %}Sample work{% elif w.source %}From a museum's open collection{% else %}{{ 'Shared by ' + display_name(owner) if owner else 'Artwork' }}{% endif %}</p>
     <h1>{{ w.title or 'Untitled' }}</h1>
     <p class="facts-line">{{ line }}</p>
     {% if w.description %}<p class="label-text">{{ w.description }}</p>{% endif %}
     <table class="small" style="margin-top:24px">
       {% for k, f in facts.items() %}{% if f.value %}
-      <tr><th>{{ FIELD_LABELS[k] }}</th><td>{% if k == 'artist' %}<a href="{{ url_for('artist_named', n=f.value) }}">{{ f.value }}</a>{% else %}{{ f.value }}{% endif %}</td><td class="muted">{{ {'paperwork':'from paperwork','memory':'from memory'}.get(f.source, '') if not w.is_sample else '' }}</td></tr>
+      <tr><th>{{ FIELD_LABELS[k] }}</th><td>{% if k == 'artist' %}<a href="{{ url_for('artist_named', n=f.value) }}">{{ f.value }}</a>{% else %}{{ f.value }}{% endif %}</td><td class="muted">{{ '' if w.source else {'paperwork':'from paperwork','memory':'from memory'}.get(f.source, '') if not w.is_sample else '' }}</td></tr>
       {% endif %}{% endfor %}
     </table>
+    {% if w.source %}<div class="panel museum-credit" style="margin-top:20px">
+      <p class="small" style="margin:0">{{ w.credit }}</p>
+      <p class="small muted" style="margin:6px 0 0">This work isn't owned by a LawHa member. It's shared from the museum's open collection, which anyone may use. <a href="{{ w.source_url }}" rel="noopener nofollow" target="_blank">See it on the museum's site</a></p>
+    </div>{% endif %}
     {% if w.paperwork_file %}<p><span class="badge">Has paperwork</span></p>{% endif %}
     {% if me and w.owner_id == me.id %}<p><a class="button quiet" href="{{ url_for('work_form', work_id=w.id) }}">Edit</a></p>{% endif %}
   </div>

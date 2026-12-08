@@ -18,6 +18,16 @@
   <p class="small muted" style="margin:8px 0 0">Posts show on the Feed for everyone{% if me.anonymous %}; yours show as "A private member"{% endif %}. Please don't post prices or private details.</p>
 </form>
 </details>
+<section class="panel story" id="story">
+  <p class="kicker" style="margin-top:0">The story of my collection</p>
+  {% if me.story %}<p class="serif" style="margin:0 0 6px">{{ me.story }}</p>
+  <p class="small muted" style="margin:0 0 10px">{{ 'On your page for everyone.' if me.story_public else 'Only you can see this.' }} Written by LawHa's AI from the works you share and what you wrote about them{% if me.story_at %}, {{ me.story_at[:10] }}{% endif %}. Words like "seems" and "maybe" mark its guesses.</p>
+  {% else %}<p class="small muted" style="margin:0 0 10px">LawHa's AI can read the works you share, and what you've written about them, and tell the story that ties them together. It only uses what's here, marks its guesses, and never mentions prices. Only you see it until you choose to show it.</p>{% endif %}
+  <div class="row">
+    <form method="post" action="{{ url_for('collection_story') }}">{{ csrf() }}<button class="{{ 'quiet ' if me.story }}small-btn" type="submit" data-busy="Writing…"{{ ' disabled' if not works }}>{{ 'Write it again' if me.story else 'Write my collection’s story' }}</button></form>
+    {% if me.story and not me.anonymous %}<form method="post" action="{{ url_for('collection_story') }}">{{ csrf() }}<input type="hidden" name="action" value="{{ 'hide' if me.story_public else 'show' }}"><button class="small-btn{{ ' quiet' if me.story_public }}" type="submit">{{ 'Hide from my page' if me.story_public else 'Show on my page' }}</button></form>{% endif %}
+  </div>
+</section>
 <script>(function () { var d = document.getElementById("post"); if (location.hash === "#post") d.open = true; d.addEventListener("toggle", function () { if (d.open) document.getElementById("body").focus(); }); })();</script>
 {% if works %}
 <div class="row tools"><a class="button quiet small-btn" href="{{ url_for('arrange') }}">Arrange</a></div>
@@ -26,4 +36,5 @@
 <div class="panel"><p style="margin-top:0">You haven't shared any works yet.</p><p class="small muted" style="margin-bottom:0">Open a work in your <a href="{{ url_for('inventory') }}">Inventory</a> and choose "Everyone" to show it here.</p></div>
 {% endif %}
 {% if private %}<p class="small muted">{{ private }} work{{ '' if private == 1 else 's' }} only you can see {{ 'is' if private == 1 else 'are' }} in your <a href="{{ url_for('inventory') }}">Inventory</a>.</p>{% endif %}
+<script src="{{ url_for('static', filename='form.js') }}"></script>
 {% endblock %}

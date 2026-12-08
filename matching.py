@@ -25,6 +25,7 @@ SHORTLIST = 12
 KINDS = {
     "collector_work": "Shared by a collector",
     "release": "New from the artist",
+    "museum": "From a museum's open collection",
     "exhibition": "Online exhibition",
     "artist": "An artist to work with",
     "person": "Someone to meet",
@@ -174,7 +175,8 @@ def items_for(con, user) -> list:
         rows = con.execute("SELECT w.*, u.role AS owner_role FROM works w LEFT JOIN users u ON u.id=w.owner_id "
                            "WHERE w.visibility='public' AND (w.owner_id IS NULL OR w.owner_id<>?)", (uid,)).fetchall()
         for w in rows:
-            kind = "collector_work" if w["owner_role"] in ("collector", "gallery") else "release"
+            kind = ("museum" if w["source"] else
+                    "collector_work" if w["owner_role"] in ("collector", "gallery") else "release")
             a = _artist_info(con, w["artist_name"])
             text = _join(("Title", w["title"]), ("Artist", w["artist_name"]), ("Medium", w["medium"]),
                          ("About the work", w["description"]),

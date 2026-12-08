@@ -16,7 +16,9 @@
   {% if pic.credit %}<figcaption class="small muted">{{ pic.credit }}{% if pic.link %} <a href="{{ pic.link }}" rel="noopener nofollow" target="_blank">Source</a>{% endif %}
     {% if me and a.user_id == me.id %}<form method="post" action="{{ url_for('artist_photo_remove', artist_id=a.id) }}" style="display:inline">{{ csrf() }}<button class="quiet small-btn" type="submit">Remove this picture</button></form>{% endif %}</figcaption>{% endif %}
 </figure>{% endif %}
-{% if not a.user_id and not a.is_sample %}
+{% if museum_only and not a.user_id %}
+<div class="panel claim"><p style="margin:0">The works here come from museums' open collections, shared on LawHa with credit and a link to each museum.</p></div>
+{% elif not a.user_id and not a.is_sample %}
 <div class="panel claim">
   <p style="margin:0"><strong>{{ a.name }} hasn't joined LawHa yet.</strong> This page gathers the works members have shared. When {{ a.name }} joins, the page becomes theirs to run.</p>
   {% if claimed %}<p class="small muted" style="margin:8px 0 0">You've asked to take over this page. We'll be in touch to confirm it's you.</p>

@@ -958,6 +958,103 @@ post(fa, "/inventory/public", {"public": "off"})
 col = fa.get("/collection").get_data(as_text=True)
 expect("on My collection, the post box is one 'Share a thought' button that opens into the box",
        '<details class="compose-open" id="post">' in col and "Share a thought</summary>" in col and 'action="/feed/post"' in col)
+# ---------- the story of a collection ----------
+import extract as _ex  # noqa: E402
+con.execute("INSERT INTO works (owner_id, title, artist_name, year, medium, visibility) VALUES (?,?,?,?,?,'public')",
+            (host_id, "Harbour at Dusk", "Nadia Saleh", "2019", "Oil on canvas"))
+con.execute("INSERT INTO works (owner_id, title, artist_name, medium, visibility) VALUES (?,?,?,?,'private')",
+            (host_id, "Secret Drawing", "Hidden Hand", "Ink"))
+con.commit()
+seen = {}
+def story_ai(m, t, extra=None):
+    seen["facts"] = m[1]["content"]
+    return {"data": {"story": "Your collection seems drawn to the sea, with Harbour at Dusk by Nadia Saleh at its heart. "
+                              "It was painted in 2019, maybe at the end of a long day. Nadia Saleh trained at the Royal Academy in 1990. "
+                              "It is a smart investment worth keeping."}}
+st = _ex.collection_story(["Shares: Harbour at Dusk, by Nadia Saleh, 2019, Oil on canvas"], ask=story_ai)
+expect("the story keeps to the shared works: made-up schooling and money talk are dropped, guesses stay worded as guesses",
+       ("Royal Academy" in st["story"], "investment" in st["story"], "seems drawn to the sea" in st["story"]), (False, False, True))
+expect("no shared works, no story", "note" in _ex.collection_story([], ask=story_ai))
+_story = _ex.collection_story
+_ex.collection_story = lambda f, ask=None: _story(f, ask=story_ai)
+post(fa, "/collection/story")
+expect("the story is written only from shared works (a private work never goes to the AI)",
+       ("Harbour at Dusk" in seen["facts"], "Secret Drawing" in seen["facts"]), (True, False))
+expect("the story shows on My collection for the owner, marked as only theirs",
+       all(x in fa.get("/collection").get_data(as_text=True) for x in ("seems drawn to the sea", "Only you can see this.")))
+expect("...and isn't on their page until they choose", "seems drawn to the sea" not in anon.get(f"/members/{host_id}").get_data(as_text=True))
+post(fa, "/collection/story", {"action": "show"})
+expect("after Show on my page, everyone sees it, with a note that it's the AI's and has guesses",
+       all(x in anon.get(f"/members/{host_id}").get_data(as_text=True) for x in ("seems drawn to the sea", "are guesses")))
+post(fa, "/collection/story", {"action": "hide"})
+expect("Hide takes it off the page", "seems drawn to the sea" not in anon.get(f"/members/{host_id}").get_data(as_text=True))
+expect("writing a story needs an account", post(anon, "/collection/story").status_code, 302)
+_ex.collection_story = _story
+
+# ---------- public-domain works from museums' open collections ----------
+import public_art  # noqa: E402
+def jpeg_bytes():
+    b = io.BytesIO(); Image.new("RGB", (40, 30), (120, 90, 60)).save(b, "JPEG"); return b.getvalue()
+asked = []
+def museum_web(url):
+    asked.append(url)
+    if "api.artic.edu" in url:
+        return json.dumps({"data": [
+            {"id": 1, "title": "The Great Wave", "artist_title": "Katsushika Hokusai", "date_display": "1830/33", "medium_display": "Woodblock print",
+             "dimensions": "25 x 37 cm", "image_id": "img1", "is_public_domain": True, "credit_line": "Clarence Buckingham Collection"},
+            {"id": 2, "title": "Not free", "artist_title": "Katsushika Hokusai", "image_id": "img2", "is_public_domain": False},
+            {"id": 3, "title": "Someone else", "artist_title": "Hokusai School", "image_id": "img3", "is_public_domain": True},
+            {"id": 4, "title": "No picture", "artist_title": "Katsushika Hokusai", "image_id": None, "is_public_domain": True}]}).encode()
+    if "metmuseum.org" in url and "/search" in url:
+        return json.dumps({"objectIDs": [11, 12]}).encode()
+    if url.endswith("/objects/11"):
+        return json.dumps({"objectID": 11, "isPublicDomain": True, "primaryImageSmall": "https://images.metmuseum.org/a.jpg",
+                           "title": "Fine Wind, Clear Morning", "artistDisplayName": "Katsushika Hokusai", "objectDate": "ca. 1830",
+                           "medium": "Polychrome woodblock print", "objectURL": "https://www.metmuseum.org/art/collection/search/11",
+                           "creditLine": "H. O. Havemeyer Collection"}).encode()
+    if url.endswith("/objects/12"):
+        return json.dumps({"objectID": 12, "isPublicDomain": False, "primaryImageSmall": "https://images.metmuseum.org/b.jpg",
+                           "artistDisplayName": "Katsushika Hokusai"}).encode()
+    if url.startswith("https://www.artic.edu/iiif/") or url.startswith("https://images.metmuseum.org/"):
+        return jpeg_bytes()
+    raise OSError("no such page")
+n_added = public_art.import_works(con, lawha_db.UPLOADS, fetch=museum_web, artists=["Katsushika Hokusai", "Nobody Known"])
+rows = con.execute("SELECT * FROM works WHERE source<>'' ORDER BY id").fetchall()
+expect("only public-domain works by that exact artist, with a picture, come in (one from each museum)",
+       (n_added, [r["title"] for r in rows]), (2, ["The Great Wave", "Fine Wind, Clear Morning"]))
+expect("each keeps the museum's credit and a link back to the museum's page",
+       (rows[0]["credit"], rows[0]["source_url"], rows[1]["source_url"]),
+       ("The Art Institute of Chicago, Clarence Buckingham Collection. Public domain.", "https://www.artic.edu/artworks/1",
+        "https://www.metmuseum.org/art/collection/search/11"))
+expect("the museum's details show as known facts, not 'unknown'", lawha.facts_line({"facts": lawha.work_facts(rows[0])}),
+       "Katsushika Hokusai — The Great Wave, 1830/33. Woodblock print. 25 x 37 cm.")
+expect("museum works belong to no member and their photos are LawHa's own files",
+       all(r["owner_id"] is None and (lawha_db.UPLOADS / r["photo_file"]).exists() for r in rows))
+expect("only the artist's name goes out to the museums",
+       all("Katsushika" in u or "Nobody" in u or "/objects/" in u or "iiif" in u or "images.metmuseum" in u for u in asked))
+expect("running it again adds nothing twice", public_art.import_works(con, lawha_db.UPLOADS, fetch=museum_web, artists=["Katsushika Hokusai"]), 0)
+def down(url):
+    raise OSError("busy")
+expect("a museum that's down is skipped without breaking anything", public_art.import_works(con, lawha_db.UPLOADS, fetch=down, artists=["Mary Cassatt"]), 0)
+mw = rows[0]["id"]
+page = anon.get(f"/artworks/{mw}").get_data(as_text=True)
+expect("the artwork page says it's from a museum's open collection, with credit and the museum link, not a member",
+       all(x in page for x in ("From a museum\'s open collection", "Clarence Buckingham Collection", "https://www.artic.edu/artworks/1",
+                               "isn\'t owned by a LawHa member")))
+expect("its photo is served from LawHa", anon.get(f"/media/work/{mw}/photo").status_code, 200)
+expect("nobody can edit a museum work", fa.get(f"/inventory/{mw}/edit").status_code in (302, 404))
+hok = con.execute("SELECT * FROM artists WHERE name='Katsushika Hokusai'").fetchone()
+apage = anon.get(f"/artists/{hok['id']}").get_data(as_text=True)
+expect("the artist gets a page, without a 'This is me' claim", hok["source"] == "museum" and "The Great Wave" in apage and "This is me" not in apage)
+feed_html = fa.get("/feed").get_data(as_text=True)
+expect("the Feed mixes in museum works, labelled as from a museum's open collection",
+       "From a museum\'s open collection" in feed_html and ("The Great Wave" in feed_html or "Fine Wind" in feed_html))
+expect("Artworks lists members' works before museum works",
+       anon.get("/artworks").get_data(as_text=True).find("Harbour at Dusk") < anon.get("/artworks").get_data(as_text=True).find("The Great Wave"))
+expect("taking it all out again removes the works, photos and artist pages made only for them",
+       (public_art.remove_all(con, lawha_db.UPLOADS), con.execute("SELECT COUNT(*) FROM works WHERE source<>''").fetchone()[0],
+        con.execute("SELECT COUNT(*) FROM artists WHERE name='Katsushika Hokusai'").fetchone()[0],
+        (lawha_db.UPLOADS / rows[0]["photo_file"]).exists()), (2, 0, 0, False))
 
 print("\nALL PASS" if ok else "\nSOME CHECKS FAILED")
 sys.exit(0 if ok else 1)

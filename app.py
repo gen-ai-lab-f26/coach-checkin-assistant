@@ -30,6 +30,7 @@ from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, r
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import artist_photos
+import public_art
 import db
 import extract
 import export as export_mod
@@ -480,7 +481,7 @@ def home():
     con = get_db()
     shows = public_shows()
     hero = shows[0] if shows else None
-    works = con.execute("SELECT * FROM works WHERE visibility='public' ORDER BY is_sample ASC, created DESC LIMIT 3").fetchall()
+    works = con.execute("SELECT * FROM works WHERE visibility='public' ORDER BY is_sample ASC, source<>'' ASC, created DESC LIMIT 3").fetchall()
     artists = con.execute("SELECT * FROM artists ORDER BY is_sample ASC, id LIMIT 3").fetchall()
     feed = con.execute("SELECT a.*, u.name, u.anonymous FROM activity a LEFT JOIN users u ON u.id=a.user_id "
                        "WHERE a.public=1 ORDER BY a.id DESC LIMIT 5").fetchall()
@@ -497,7 +498,7 @@ def artworks():
     if medium:
         sql += " AND medium LIKE ?"
         args.append(f"%{medium}%")
-    works = get_db().execute(sql + " ORDER BY is_sample ASC, created DESC", args).fetchall()
+    works = get_db().execute(sql + " ORDER BY is_sample ASC, source<>'' ASC, created DESC", args).fetchall()
     media_kinds = ["Oil", "Acrylic", "Watercolour", "Mixed media", "Photography", "Terracotta", "Bronze", "Print"]
     return render_template("artworks.html", works=works, q=q, medium=medium, media_kinds=media_kinds)
 
@@ -650,7 +651,9 @@ def artist(artist_id):
     start_artist_photos([(a, bool(works))])
     pic = artist_picture(a)            # the works are on the page already, so no work photo here
     followed, followers = follow_state("artist", artist_id)
-    return render_template("artist.html", a=a, works=works, claimed=claimed, pic=pic, followed=followed, followers=followers)
+    museum_only = bool(works) and all(w["source"] for w in works)
+    return render_template("artist.html", a=a, works=works, claimed=claimed, pic=pic, followed=followed, followers=followers,
+                           museum_only=museum_only)
 
 
 @server.get("/media/artist/<int:artist_id>")
@@ -1070,6 +1073,33 @@ def member_summary():
     return redirect(url_for("member", member_id=u["id"]))
 
 
+@server.post("/collection/story")
+@login_required
+def collection_story():
+    """The AI writes the story of your collection from the works you share and what you wrote about
+    them. Only you see it until you choose to show it on your page."""
+    con, u = get_db(), current_user()
+    action = request.form.get("action")
+    if action in ("show", "hide"):
+        con.execute("UPDATE users SET story_public=? WHERE id=?", (1 if action == "show" else 0, u["id"]))
+        con.commit()
+        flash("The story is on your page." if action == "show" else "The story is hidden from your page.")
+        return redirect(url_for("collection") + "#story")
+    works = con.execute("SELECT * FROM works WHERE owner_id=? AND visibility='public' ORDER BY created", (u["id"],)).fetchall()
+    facts = ["Shares: " + work_line(w) for w in works[:30]]
+    for p in con.execute("SELECT p.body, w.title FROM posts p JOIN works w ON w.id=p.work_id WHERE p.user_id=? "
+                         "AND w.owner_id=? AND w.visibility='public' AND p.body<>'' ORDER BY p.id DESC LIMIT 10", (u["id"], u["id"])):
+        facts.append(f"The owner wrote about {p['title'] or 'Untitled'}: {p['body'][:300]}")
+    result = extract.collection_story(facts) if works else {"note": extract.collection_story([])["note"]}
+    if result.get("story"):
+        con.execute("UPDATE users SET story=?, story_at=CURRENT_TIMESTAMP WHERE id=?", (result["story"], u["id"]))
+        con.commit()
+        flash("Here's the story of your collection. Only you can see it until you press \"Show on my page\".")
+    else:
+        flash(result["note"])
+    return redirect(url_for("collection") + "#story")
+
+
 @server.post("/artists/<int:artist_id>/summary")
 @login_required
 def artist_summary(artist_id):
@@ -1144,9 +1174,10 @@ def member(member_id):
     works = arranged(con.execute("SELECT * FROM works WHERE owner_id=? AND visibility='public'", (member_id,)).fetchall())
     posts = con.execute("SELECT COUNT(*) FROM posts WHERE user_id=?", (member_id,)).fetchone()[0]
     summary = m["summary"] if m["summary_public"] else ""
+    story = m["story"] if m["story_public"] else ""
     me = current_user()
     followed, followers = follow_state("member", member_id)
-    return render_template("member.html", m=m, works=works, look=collection_look(m), posts=posts, summary=summary,
+    return render_template("member.html", m=m, works=works, look=collection_look(m), posts=posts, summary=summary, story=story,
                            mine=bool(me and me["id"] == m["id"]), followed=followed, followers=followers)
 
 
@@ -1628,13 +1659,17 @@ def feed_entries(u):
                     "mine": bool(u and u["id"] == p["user_id"]), "text": p["body"] + " " + (p["wtitle"] or "")})
     posted = {e["work"]["id"] for e in out if e["work"]}       # a work already in a post isn't shown twice
     for w in con.execute("SELECT w.*, u.name, u.anonymous, u.role FROM works w LEFT JOIN users u ON u.id=w.owner_id "
-                         "WHERE w.visibility='public' ORDER BY w.created DESC LIMIT 60"):
+                         "WHERE w.visibility='public' AND w.source='' ORDER BY w.created DESC LIMIT 60"):
         if w["id"] in posted:
             continue
         out.append({"kind": "work", "id": w["id"], "when": w["created"], "w": w,
                     "author": who(w) if w["owner_id"] else "", "author_id": w["owner_id"], "role": w["role"],
                     "anonymous": w["anonymous"], "line": facts_line({"facts": work_facts(w)}),
                     "text": " ".join(x or "" for x in (w["title"], w["artist_name"], w["medium"], w["description"]))})
+    for w in museum_picks(con):
+        out.append({"kind": "work", "id": w["id"], "when": "", "w": w, "museum": True, "author": "", "author_id": None,
+                    "role": "", "anonymous": 0, "line": facts_line({"facts": work_facts(w)}),
+                    "text": " ".join(x or "" for x in (w["title"], w["artist_name"], w["medium"]))})
     for s in public_shows(20):
         out.append({"kind": "show", "id": s["id"], "when": s["created"], "s": s,
                     "text": " ".join(x or "" for x in (s["title"], s["subtitle"], s["statement"]))})
@@ -1657,19 +1692,54 @@ def feed_entries(u):
             common = matching.shared(me_text, e["text"])[:3]
             if common:
                 e["why"] = f"You both mention {matching.and_list(common)}."
-    dated = sorted([e for e in out if e["kind"] != "artist"], key=lambda e: e["when"] or "", reverse=True)
+    # works from museums' open collections are mixed in a few at a time, after members' things,
+    # unless you follow the artist
+    museum = [e for e in out if e.get("museum") and not e["followed"]]
+    dated = sorted([e for e in out if e["kind"] != "artist" and e not in museum], key=lambda e: e["when"] or "", reverse=True)
     # newest from people and artists you follow first (up to ten), then up to six that fit what
     # you're into, then everything by date
     followed_first = [e for e in dated if e["followed"]][:10]
     fits = [e for e in dated if e["why"] and not e["followed"]][:6]
     dated = followed_first + fits + [e for e in dated if e not in followed_first and e not in fits]
-    artists = sorted([e for e in out if e["kind"] == "artist"], key=lambda e: not e["why"])
-    mixed = []                                  # an interesting artist after every few cards
-    for i, e in enumerate(dated):
+    artists = sorted([e for e in out if e["kind"] == "artist"], key=lambda e: (e["a"]["source"] == "museum", not e["why"]))
+    mixed = []                                  # an interesting artist after every few cards,
+    for i, e in enumerate(dated):               # and a museum work every few cards
         mixed.append(e)
         if i % 4 == 3 and artists:
             mixed.append(artists.pop(0))
-    return mixed + artists[:2]
+        if i % 3 == 1 and museum:
+            mixed.append(museum.pop(0))
+    return mixed + museum + artists[:2]
+
+
+def museum_picks(con, n=8):
+    """A handful of works from museums' open collections for the Feed, a different handful each day."""
+    rows = con.execute("SELECT * FROM works WHERE visibility='public' AND source<>''").fetchall()
+    day = datetime.date.today().toordinal()
+    return sorted(rows, key=lambda w: (w["id"] * 2654435761 + day * 40503) % 1000003)[:n]
+
+
+_public_art = {"started": False}
+
+
+@server.before_request
+def start_public_art():
+    """With LAWHA_PUBLIC_ART=1, brings in public-domain works from museums' open collections once,
+    in the background, after the server starts (anything already in is skipped)."""
+    if _public_art["started"] or os.environ.get("LAWHA_PUBLIC_ART") != "1" or os.environ.get("MOCK") == "1":
+        return
+    _public_art["started"] = True
+
+    def run():
+        con = db.connect(DB_FILE)
+        try:
+            db.init(con)
+            public_art.import_works(con, db.UPLOADS)
+        except Exception:
+            pass
+        finally:
+            con.close()
+    threading.Thread(target=run, daemon=True).start()
 
 
 @server.get("/feed")

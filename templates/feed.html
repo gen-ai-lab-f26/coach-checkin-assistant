@@ -38,6 +38,10 @@
     {% if e.img and not e.work %}<div class="post-img"><img src="{{ e.img }}" alt="" loading="lazy"></div>{% endif %}
     {% if e.work %}<a class="post-img" href="{{ url_for('artwork', work_id=e.work.id) }}">{% set src = e.img or e.work.img %}{% if src %}<img src="{{ src }}" alt="{{ e.work.title }}" loading="lazy">{% endif %}<div class="small"><em>{{ e.work.title }}</em>{% if e.work.artist %} · {{ e.work.artist }}{% endif %}</div></a>{% endif %}
     {% if e.mine %}<form method="post" action="{{ url_for('feed_post_delete', post_id=e.id) }}" onsubmit="return confirm('Delete this post?')">{{ csrf() }}<button class="link-like small">Delete</button></form>{% endif %}
+  {% elif e.kind == 'work' and e.w.source %}
+    <header><span class="avatar">▣</span><div><strong>From a museum's open collection</strong><div class="small muted">{{ {'aic': 'Art Institute of Chicago', 'met': 'The Metropolitan Museum of Art'}.get(e.w.source, 'A museum') }} · public domain</div></div></header>
+    <a class="post-img" href="{{ url_for('artwork', work_id=e.w.id) }}">{% set src = work_img(e.w) %}{% if src %}<img src="{{ src }}" alt="{{ e.w.title or 'Untitled' }}" loading="lazy" onerror="this.style.display='none'">{% endif %}
+      <div><strong class="serif">{{ e.w.title or 'Untitled' }}</strong> <span class="muted small">{{ e.w.artist_name or 'Artist unknown' }}{% if e.w.year %}, {{ e.w.year }}{% endif %}</span></div></a>
   {% elif e.kind == 'work' %}
     <header><span class="avatar">{{ (e.author or 'L')[0] }}</span><div><strong>{% if e.author_id and not e.anonymous %}<a href="{{ url_for('member', member_id=e.author_id) }}">{{ e.author }}</a>{% else %}{{ e.author or 'LawHa' }}{% endif %}</strong> <span class="small muted">shared a work</span><div class="small muted">{{ ROLES.get(e.role, '') }} · {{ (e.when or '')[:10] }}</div></div>
       {% if me and e.author_id and e.author_id != me.id and not e.anonymous %}<a class="small msg" href="{{ url_for('social_thread', other_id=e.author_id) }}">Message</a>{% endif %}</header>

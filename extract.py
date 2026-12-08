@@ -383,7 +383,7 @@ art-insider phrases. If there's too little to say, write one honest sentence.
 Return JSON: {{"summary": "..."}}"""
 
 
-def _grounded_sentences(text: str, facts: str) -> str:
+def _grounded_sentences(text: str, facts: str, n: int = 600) -> str:
     """Keeps sentences whose names and numbers all appear in the facts; drops any with price words."""
     keep, low = [], facts.lower()
     for s in re.split(r"(?<=[.!?])\s+", text.strip()):
@@ -394,7 +394,7 @@ def _grounded_sentences(text: str, facts: str) -> str:
         numbers = re.findall(r"\b\d{2,4}\b", s)
         if all(n.lower() in low for n in names + numbers):
             keep.append(s)
-    return " ".join(keep)[:600]
+    return " ".join(keep)[:n]
 
 
 def summarize(who: str, facts: list, ask=None) -> dict:
@@ -416,3 +416,39 @@ def summarize(who: str, facts: list, ask=None) -> dict:
     if not summary:
         return {"note": "The AI's summary didn't stick to what's shared on LawHa, so it was left out. Try again later."}
     return {"summary": summary}
+
+
+# ---------- The story of a collection ----------
+
+STORY_PROMPT = """You write the story of a person's art collection for their page on LawHa, an app
+where collectors, artists and galleries share works. Use ONLY the facts below: the works they share
+and what they wrote about them. Write 3 to 5 plain, warm sentences that tie the works together: what
+keeps coming back (artists, materials, places, subjects, years), how the works sit next to each other,
+and what the owner wrote about them.
+Anything you read into it (a mood, a theme, what draws them to these works) is a guess: word it as
+one ("it seems", "maybe", "perhaps"). Never state a guess as a fact.
+Rules: no facts that aren't below (no birth years, schools, shows, history or meanings unless
+listed); no prices, values, investment talk or claims that works are authentic; nothing about their
+private life; no art-insider phrases. Write to the owner as "your collection". With only one or two
+works, write one or two honest sentences.
+Return JSON: {"story": "..."}"""
+
+
+def collection_story(facts: list, ask=None) -> dict:
+    """The story of a collection from the works its owner shares. Returns {"story"} or {"note"}."""
+    facts = [str(f).strip() for f in facts if str(f or "").strip()]
+    if not facts:
+        return {"note": "Share a work with everyone first: the story is written from the works you share."}
+    if os.environ.get("MOCK") == "1" and ask is None:
+        return {"note": "Practice mode: no AI. Turn practice mode off to get a story."}
+    text = "\n".join("- " + f[:400] for f in facts[:40])
+    msgs = [{"role": "system", "content": STORY_PROMPT}, {"role": "user", "content": "Facts:\n" + text}]
+    try:
+        answer = (ask or post_json)(msgs, "cheap")
+    except Exception:
+        return {"note": "The AI couldn't be reached. Please try again in a minute."}
+    data = answer.get("data") if isinstance(answer, dict) else None
+    story = _grounded_sentences(str((data or {}).get("story") or ""), text, 1000) if isinstance(data, dict) else ""
+    if not story:
+        return {"note": "The AI's story didn't stick to your works, so it was left out. Try again later."}
+    return {"story": story}

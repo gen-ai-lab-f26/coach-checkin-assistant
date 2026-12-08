@@ -8,7 +8,7 @@
   <div class="cap">
     <div class="t">{{ w.title or 'Untitled' }}</div>
     <div class="a">{{ w.artist_name or 'Artist unknown' }}{% if w.year %}, {{ w.year }}{% endif %}</div>
-    {% if w.is_sample %}<span class="badge">Sample</span>{% elif w.paperwork_file %}<span class="badge">Has paperwork</span>{% endif %}
+    {% if w.is_sample %}<span class="badge">Sample</span>{% elif w.source %}<span class="badge">From a museum</span>{% elif w.paperwork_file %}<span class="badge">Has paperwork</span>{% endif %}
   </div>
 </a>
 {% endmacro %}
