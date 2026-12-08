@@ -70,7 +70,7 @@ Collectors' photos and receipts are private: real use needs private storage and 
 
 ## 7. Your first 50 users
 
-[GUESS, Safi to adjust]
+We’ll invite 15 collectors and art students through our NYU and New York circles. We’ll ask five emerging artists to invite three collectors each, reaching another 15. We’ll demo LawHa at student shows and open studios to reach 10 more people, then ask two small galleries to share it with five first-time buyers each. We’ll track sign-ups by referral source and count each person once toward our goal of 50.
 1. Young collectors in our own circles at NYU and in New York, and their friends: 10–15.
 2. Upcoming artists we know, who each bring a few of their early collectors: 10–15.
 3. Student and emerging-artist shows and open studios, where new collectors already go: 10.
