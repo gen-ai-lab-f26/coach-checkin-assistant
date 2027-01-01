@@ -1220,7 +1220,9 @@ def work_summary(w) -> str:
 def export():
     """Pick works and make a PDF (or a spreadsheet) of them, laid out the way you like."""
     u, con = current_user(), get_db()
-    works = arranged(con.execute("SELECT * FROM works WHERE owner_id=?", (u["id"],)).fetchall())
+    rows = con.execute("SELECT * FROM works WHERE owner_id=?", (u["id"],)).fetchall()
+    # the order on screen: My collection's when you come from there, otherwise your Inventory's
+    works = arranged(rows) if request.args.get("shared") else [w for _, ws in inventory_groups(rows, inventory_look(u)) for w in ws]
     if request.method == "GET":
         pre = {int(x) for x in request.args.getlist("work") if x.isdigit()}
         if request.args.get("shared"):          # from My collection: the shared pieces start ticked
@@ -1229,8 +1231,9 @@ def export():
                                FIELDS=export_mod.FIELDS, DEFAULT_FIELDS=export_mod.DEFAULT_FIELDS,
                                today=datetime.date.today().strftime("%B %Y"), csv=bool(request.args.get("csv")))
     f = request.form
-    chosen = {int(x) for x in f.getlist("work") if x.isdigit()}
-    picked = [w for w in works if w["id"] in chosen]
+    chosen = list(dict.fromkeys(int(x) for x in f.getlist("work") if x.isdigit()))
+    mine = {w["id"]: w for w in works}
+    picked = [mine[i] for i in chosen if i in mine]      # the file keeps the order the picker showed
     if not picked:
         flash("Pick at least one work.")
         return redirect(url_for("export"))
@@ -1360,6 +1363,8 @@ def work_form(work_id=None):
         for name in FACT_FIELDS:
             src = f.get(f"src_{name}", "unknown")
             src = src if src in FORM_SOURCES else "unknown"
+            if src == "unknown" and typed[name] and typed[name] != ((w[COLUMN[name]] if w else "") or ""):
+                src = "memory"                # newly typed words are never dropped because a menu wasn't changed
             if src == "estimate":             # still only a guess: kept apart, never shown to others
                 if typed[name]:
                     old = old_guesses.get(name) or {}
@@ -1551,7 +1556,7 @@ def item_flags(text, corpus, model_flags, confirmed):
     for f in flags:
         if f["key"] not in seen:
             seen.add(f["key"])
-            out.append(dict(f, done=f["key"] in confirmed))
+            out.append(dict(f, done=f["key"] in confirmed, removed="removed|" + f["key"] in confirmed))
     return out
 
 
@@ -1696,7 +1701,7 @@ def studio_item(show_id):
     elif action == "remove" and ":" in key:
         kind, snippet = key.split(":", 1)
         if kind in ("model", "paperwork"):
-            confirmed.append(key)       # the host says they've taken it out by editing
+            confirmed += [key, "removed|" + key]       # the host says they've taken it out by editing
         else:
             text = _remove_sentence(text, snippet)
         approved = False

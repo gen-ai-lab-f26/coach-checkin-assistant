@@ -1217,5 +1217,39 @@ expect("the owner's delete removes it and goes back to the inventory",
        (d.status_code, "/inventory" in d.headers.get("Location", ""), con.execute("SELECT COUNT(*) FROM works WHERE id=?", (gone_id,)).fetchone()[0]),
        (302, True, 0))
 
+# ---------- fixes from the AI board's first meeting ----------
+import cv2 as _cv2, numpy as _np
+art = _np.full((1900, 1500, 3), (210, 230, 239), "uint8")
+_cv2.rectangle(art, (420, 1010), (1055, 1516), (43, 67, 216), -1)
+_cv2.ellipse(art, (480, 810), (240, 300), 0, 0, 360, (45, 83, 181), -1)
+for name, hint in (("no AI box", None), ("the AI's box round the whole work", [0, 0, 1, 1])):
+    expect(f"a shape inside an abstract work isn't taken for the work ({name})", scan.find_quad(art, hint) is None)
+far = _np.full((1900, 1500, 3), 205, "uint8")
+_cv2.rectangle(far, (500, 700), (1000, 1100), (40, 40, 40), -1)
+expect("a small work on a wall is still found when the AI sees it there", scan.find_quad(far, [0.33, 0.37, 0.67, 0.58]) is not None)
+board = client()
+post(board, "/signup", {"email": "board@example.com", "name": "Board", "role": "collector", "password": "a-long-test-password"})
+bid = con.execute("SELECT id FROM users WHERE email='board@example.com'").fetchone()[0]
+for t in ("First", "Second", "Third"):
+    post(board, "/inventory/new", {"title": t})
+ids = [r[0] for r in con.execute("SELECT id FROM works WHERE owner_id=? ORDER BY id", (bid,))]
+post(board, f"/inventory/{ids[0]}/edit", {"title": "First", "src_title": "memory", "series": "Harbour", "src_series": "unknown",
+                                          "edition_n": "7", "edition_of": "40", "src_edition": "unknown"})
+row = con.execute("SELECT * FROM works WHERE id=?", (ids[0],)).fetchone()
+expect("a typed detail is kept even if the menu still says I don't know",
+       (row["series"], row["edition"], json.loads(row["sources"])["series"]), ("Harbour", "7/40", "memory"))
+post(board, f"/inventory/{ids[0]}/edit", {"title": "First", "src_title": "memory", "series": "Harbour", "src_series": "unknown"})
+expect("a saved detail can still be changed to I don't know", con.execute("SELECT series FROM works WHERE id=?", (ids[0],)).fetchone()[0], "")
+want = [ids[1], ids[2], ids[0]]
+con.executemany("UPDATE works SET inv_position=? WHERE id=?", [(n, i) for n, i in enumerate(want)]); con.commit()
+page = board.get("/inventory/export").get_data(as_text=True)
+expect("the PDF picker follows the Inventory order", sorted(want, key=lambda i: page.index(f'name="work" value="{i}"')), want)
+csv_out = post(board, "/inventory/export", {"work": [str(i) for i in want], "field": ["title"], "format": "csv"}).get_data(as_text=True)
+expect("the file keeps the order the picker showed", csv_out.index("Second") < csv_out.index("Third") < csv_out.index("First"))
+import app as _app
+fl = json.dumps([{"key": "model:Biennale", "kind": "model", "reason": "x"}])
+expect("a claim you removed is marked removed, one you kept is not",
+       [_app.item_flags("", "", fl, c)[0]["removed"] for c in (["model:Biennale", "removed|model:Biennale"], ["model:Biennale"])], [True, False])
+
 print("\nALL PASS" if ok else "\nSOME CHECKS FAILED")
 sys.exit(0 if ok else 1)

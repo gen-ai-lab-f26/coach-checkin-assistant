@@ -3,7 +3,7 @@
 {% macro flag_box(f, work_id) %}
 <div class="flag{{ ' done' if f.done }}">
   {{ plain_reason(f) }}
-  {% if f.done %}<div class="small">You said this is fine.</div>
+  {% if f.done %}<div class="small">{{ "You said you've removed this." if f.removed else 'You said this is fine.' }}</div>
   {% elif role == 'host' %}
   <div>
     <form method="post" action="{{ url_for('studio_item', show_id=s.id) }}">{{ csrf() }}<input type="hidden" name="work_id" value="{{ work_id }}"><input type="hidden" name="key" value="{{ f.key }}"><input type="hidden" name="action" value="remove"><button class="quiet">{{ "I've removed it" if f.key.startswith(('model:','paperwork:')) else 'Remove it' }}</button></form>

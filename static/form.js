@@ -75,3 +75,14 @@ document.querySelectorAll("button[data-busy]").forEach(function (btn) {
   window.addEventListener("resize", draw);
   if (img.complete) draw();
 })();
+// Typing a detail (or picking a medium) means you know it: the menu beside it moves to "I remember"
+// by itself, unless you already said you have paperwork.
+document.querySelectorAll(".fact").forEach(function (row) {
+  var from = row.querySelector('select[name^="src_"]');
+  if (!from) return;
+  function known(e) {
+    if (e.target !== from && e.target.value && (from.value === "unknown" || from.value === "estimate")) from.value = "memory";
+  }
+  row.addEventListener("input", known);
+  row.addEventListener("change", known);
+});

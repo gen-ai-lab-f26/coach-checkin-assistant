@@ -5,6 +5,7 @@ import cv2
 import numpy as np
 
 DETECT_SIDE = 1000
+SMALL = 0.2        # a shape covering less of the photo than this needs the AI to agree it's the artwork
 
 
 def _decode(raw: bytes):
@@ -50,17 +51,24 @@ def find_quad(img, hint=None, min_area=0.06, max_area=0.97):
             else:
                 continue
             quad = _order(approx)
+            if cv2.contourArea(quad) < 0.9 * cv2.contourArea(approx):
+                continue                       # corners fell on top of each other: it would come out as a black picture
             # rectangular-ish: opposite sides within 35% of each other
             a, b = np.linalg.norm(quad[0] - quad[1]), np.linalg.norm(quad[3] - quad[2])
             c1, d = np.linalg.norm(quad[0] - quad[3]), np.linalg.norm(quad[1] - quad[2])
             if min(a, b) / max(a, b) < 0.65 or min(c1, d) / max(c1, d) < 0.65:
                 continue
-            score = area
+            score, share = area, area / (sw * sh)
+            if hint is None and share < SMALL:
+                continue                       # probably a shape inside the picture, not the picture
             if hint:
                 x0, y0, x1, y1 = quad[:, 0].min() / sw, quad[:, 1].min() / sh, quad[:, 0].max() / sw, quad[:, 1].max() / sh
                 ix = max(0, min(x1, hint[2]) - max(x0, hint[0])) * max(0, min(y1, hint[3]) - max(y0, hint[1]))
                 union = (x1 - x0) * (y1 - y0) + (hint[2] - hint[0]) * (hint[3] - hint[1]) - ix
-                score *= 0.3 + (ix / union if union else 0)
+                overlap = ix / union if union else 0
+                if overlap < 0.4 and share < SMALL:
+                    continue                   # small, and not where the AI sees the artwork
+                score *= 0.3 + overlap
             if score > best_score:
                 best, best_score = quad, score
     return None if best is None else best / k
